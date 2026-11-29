@@ -1,5 +1,7 @@
 # svg-fbfs-claims-simulation
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/bobsov/fbfs-claims-simulation)
+
 Simulated Farm Bureau Financial Services (FBFS) claims admin system (Claim Tree, claimant lines, File Notes,
 "Review File Note" activities) plus the Solvrays mailroom-indexing assets for the FBFS demo:
 
@@ -24,7 +26,9 @@ npm run reset          # back to the seeded claims (also: Utilities > Reset demo
 ```
 
 Docker: `docker build -t svg-fbfs-claims-simulation . && docker run -p 8099:8099 svg-fbfs-claims-simulation`.
-Render: `render.yaml` (free plan sleeps; open the URL a few minutes before the demo).
+Render: `render.yaml` blueprint (button above). The free plan sleeps and its disk is ephemeral, so the store goes
+back to the seed on every restart; open the URL a few minutes before the demo and use **Reset Demo** (top right on
+every page) between rehearsals. Copy the generated `FBFS_API_KEY` from the Render dashboard into the PulseGene global.
 
 ## API (`/api/v1`, header `X-FBFS-API-Key`)
 
