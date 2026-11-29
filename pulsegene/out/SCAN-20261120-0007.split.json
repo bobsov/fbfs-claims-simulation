@@ -1,0 +1,28 @@
+{
+  "title": "Mailroom scan - 1 documents",
+  "summary": "Page 1 is an attorney letter of representation from Kessler & Hale, LLC for client Darnell Whitcomb with no claim number assigned.",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "CORRESPONDENCE",
+      "start_page": 1,
+      "end_page": 1,
+      "claim_number": null,
+      "subject_last_name": "Whitcomb",
+      "subject_first_name": "Darnell",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": null,
+      "date_of_service": null,
+      "total_charge": null,
+      "is_workers_comp": false,
+      "confidence": 0.99,
+      "evidence": "Client name in the RE block on page 1; claim number is listed as 'Not yet assigned'."
+    }
+  ]
+}

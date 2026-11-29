@@ -1,0 +1,48 @@
+{
+  "title": "Mailroom scan - 2 documents",
+  "summary": "Document 1 (page 1) is a Personal Injury Protection (PIP) Benefits Application for Anoop Bonus under claim A512364P07. Document 2 (pages 2-3) is a HIPAA Medical Authorization Form and provider list for Pola Bonus under claim A512364P04.",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "PIP_BENEFITS_APPLICATION",
+      "start_page": 1,
+      "end_page": 1,
+      "claim_number": "A512364P07",
+      "subject_last_name": "Bonus",
+      "subject_first_name": "Anoop",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": null,
+      "date_of_service": null,
+      "total_charge": null,
+      "is_workers_comp": false,
+      "confidence": 0.99,
+      "evidence": "Claim number A512364P07 in the Claim Number box at the top of page 1; name 'Bonus, Anoop' in the Name and Our Policyholder fields."
+    },
+    {
+      "doc_type": "MEDICAL_AUTHORIZATION",
+      "start_page": 2,
+      "end_page": 3,
+      "claim_number": "A512364P04",
+      "subject_last_name": "Bonus",
+      "subject_first_name": "Pola",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": null,
+      "date_of_service": null,
+      "total_charge": null,
+      "is_workers_comp": false,
+      "confidence": 0.99,
+      "evidence": "Claim number A512364P04 at the bottom of page 2 and top of page 3; patient name 'Bonus, Pola' at the top and bottom of page 2 and top of page 3."
+    }
+  ]
+}

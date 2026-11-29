@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Claims - Home</title>
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</head>
+<body>
+  <div id="chrome"></div>
+  <div class="layout">
+    <div class="content">
+      <div class="panel">
+        <h2>Claim Search</h2>
+        <form class="search" id="searchForm">
+          <input id="claimSearch" name="claimSearch" placeholder="Claim number, policy number, insured or claimant name" aria-label="Claim search" />
+          <button class="btn" type="submit" id="searchBtn">Search</button>
+        </form>
+        <table class="results">
+          <thead><tr><th>Claim</th><th>Policy</th><th>Insured</th><th>DOL</th><th>Owner</th><th>Type</th><th>Status</th></tr></thead>
+          <tbody id="claimRows"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h2>Indexing Activity <span class="muted" style="font-weight:normal;font-size:11px">auto-refreshes every 3s</span></h2>
+        <table class="results">
+          <thead><tr><th style="width:160px">When</th><th>Claim</th><th>Action</th><th>Detail</th><th>By</th><th>Channel</th></tr></thead>
+          <tbody id="auditRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel" style="width:300px;flex:none" id="utilities">
+      <h2>Utilities</h2>
+      <div style="padding:10px;line-height:1.7">
+        <div><a href="/tasks.html">All Claims Tasks</a></div>
+        <div><a href="/tasks.html?status=Open">Open Review File Note tasks</a></div>
+        <div style="margin-top:12px"><button class="btn secondary" id="resetBtn" type="button">Reset demo data</button></div>
+        <div class="muted" style="margin-top:6px">Restores the 5 seeded claims and clears file notes, tasks and notifications.</div>
+      </div>
+    </div>
+  </div>
+<script>
+renderChrome('home', 'Home');
+async function loadClaims(qs) {
+  const { claims } = await api('/claims' + (qs ? '?q=' + encodeURIComponent(qs) : ''));
+  document.getElementById('claimRows').innerHTML = claims.map((c) => `
+    <tr><td><a href="/claim.html?claim=${c.claimNumber}">${c.claimNumber}</a></td><td>${esc(c.policyNumber)}</td><td>${esc(c.insured)}</td>
+    <td>${esc(c.dateOfLoss)}</td><td>${esc(c.owner)}</td><td>${esc(c.claimType)}</td><td>${esc(c.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No claims found</td></tr>';
+}
+async function loadAudit() {
+  const { audit } = await api('/audit');
+  document.getElementById('auditRows').innerHTML = audit.slice(0, 25).map((a) => `
+    <tr><td>${fmtTime(a.at)}</td><td>${a.claimNumber ? `<a href="/claim.html?claim=${a.claimNumber}">${a.claimNumber}</a>` : ''}</td>
+    <td>${esc(a.action.replace(/_/g, ' '))}</td><td>${esc(a.detail)}</td><td>${esc(a.actor)}</td><td>${sourceBadge(a.source)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No indexing activity yet</td></tr>';
+}
+document.getElementById('searchForm').addEventListener('submit', (e) => { e.preventDefault(); loadClaims(document.getElementById('claimSearch').value).catch((err) => toast(err.message, true)); });
+document.getElementById('resetBtn').addEventListener('click', resetDemo);
+loadClaims(); loadAudit(); setInterval(loadAudit, 3000);
+</script>
+</body>
+</html>

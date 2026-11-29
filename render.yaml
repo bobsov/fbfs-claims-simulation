@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: svg-fbfs-claims-simulation
+    runtime: node
+    region: oregon
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 20.19.1
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      # Copy this value into the PulseGene global FBFS_API_KEY.
+      - key: FBFS_API_KEY
+        generateValue: true

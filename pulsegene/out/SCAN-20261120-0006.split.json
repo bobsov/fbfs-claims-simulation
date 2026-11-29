@@ -1,0 +1,28 @@
+{
+  "title": "Mailroom scan - 1 documents",
+  "summary": "Pages 1-2: State of Iowa Certificate of Title (front and back) for a 2012 Dodge Durango owned by Sherra Brogna, no claim number present.",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "VEHICLE_TITLE",
+      "start_page": 1,
+      "end_page": 2,
+      "claim_number": null,
+      "subject_last_name": "Brogna",
+      "subject_first_name": "Sherra",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": "2012",
+      "vehicle_make": "DODGE",
+      "vehicle_model": "Durango",
+      "vin": "3FA6P0D93LR192345",
+      "provider_name": null,
+      "date_of_service": null,
+      "total_charge": null,
+      "is_workers_comp": false,
+      "confidence": 0.95,
+      "evidence": "No claim number on pages 1-2; owner name in Owner(s) section on page 1."
+    }
+  ]
+}

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Claims - Claim</title>
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</head>
+<body>
+  <div id="chrome"></div>
+  <div class="layout">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="panel tree" id="claimTree"><h2>Claim Tree</h2><div class="muted" style="padding:10px">Loading...</div></div>
+      <div class="panel tree page-actions">
+        <h2>Page Actions</h2>
+        <div id="actNewFileNote" role="button">New File Note</div>
+        <div id="actViewNotes" role="button">View All File Notes</div>
+        <div id="actViewTasks" role="button">View Claim Tasks</div>
+        <div role="button" onclick="location.href='/index.html'">Claim Search</div>
+      </div>
+    </div>
+    <div class="content">
+      <div class="panel" id="mainPanel"></div>
+      <div class="panel" id="notesPanel"><h2>File Notes</h2><div id="noteList"></div></div>
+      <div class="panel" id="tasksPanel">
+        <h2>Tasks <button class="btn" type="button" onclick="location.href='/tasks.html?claim='+claim.claimNumber">All Claims Tasks</button></h2>
+        <table class="results"><thead><tr><th>Task</th><th>Task Status</th><th>Priority</th><th>Due</th><th>Performer</th><th>Level</th><th></th></tr></thead><tbody id="taskRows"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="fileNoteModal">
+    <div class="modal" role="dialog" aria-label="New File Note">
+      <div class="title"><span>New File Note</span><span style="cursor:pointer" id="fnClose" aria-label="Close">&#10005;</span></div>
+      <form class="body" id="fileNoteForm">
+        <div class="frow">
+          <div class="f"><label class="req" for="fnCategory">Category</label><select id="fnCategory" name="category" required></select></div>
+          <div class="f"><label class="req" for="fnSubcategory">Subcategory</label><select id="fnSubcategory" name="subcategory" required></select></div>
+        </div>
+        <div class="frow one"><div class="f"><label for="fnClaimantLine">Claimant / Line</label><select id="fnClaimantLine" name="claimantLine"></select></div></div>
+        <div class="frow">
+          <div class="f"><label for="fnParticipants">Participants</label><select id="fnParticipants" name="participants"><option value=""></option></select></div>
+          <div class="f"><label class="req" for="fnAccess">Access</label><select id="fnAccess" name="access"></select></div>
+        </div>
+        <div class="frow one"><div class="f"><label class="req" for="fnSubject">Subject</label><input id="fnSubject" name="subject" required /></div></div>
+        <div class="frow one"><div class="f"><label class="req" for="fnNote">Note</label><textarea id="fnNote" name="note"></textarea></div></div>
+        <div class="muted" id="fnCounts">Words: 0 Characters: 0</div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
+          <label class="btn" for="fnFile" style="display:inline-block">Add Attachment(s)</label>
+          <input type="file" id="fnFile" name="attachments" multiple accept=".pdf,image/*" style="display:none" />
+          <div class="drop" id="fnDrop" style="flex:1">Drag and Drop attachments here. You can upload one or more attachments. Attachment Limit is 62MB per file.</div>
+        </div>
+        <div class="frow" style="grid-template-columns:3fr 1.4fr auto;align-items:end">
+          <div class="f"><label for="fnAttachUrl">Attach from document link</label><input id="fnAttachUrl" name="attachUrl" placeholder="https://... (ClouGene document link)" /></div>
+          <div class="f"><label for="fnAttachName">File name</label><input id="fnAttachName" name="attachName" placeholder="File name" /></div>
+          <button class="btn secondary" type="button" id="fnAttachAdd">Add link</button>
+        </div>
+        <table class="att"><thead><tr><th>File Name</th><th>File Description</th><th></th></tr></thead><tbody id="fnAttRows"><tr><td colspan="3" class="muted">No attachments</td></tr></tbody></table>
+        <div class="frow" style="margin-top:12px">
+          <div class="f"><label for="fnNotify">Notify Performers</label><select id="fnNotify" name="notify"><option value="">-- None --</option></select></div>
+          <div></div>
+        </div>
+        <div class="footer-actions">
+          <span><a href="#" id="fnNotifyOwner">Notify Performers</a> | <a href="#" onclick="return false">Notify Participants</a></span>
+          <span style="display:flex;gap:8px">
+            <button class="btn" type="button" id="fnCancel">Cancel</button>
+            <button class="btn" type="button" disabled>Save As Draft</button>
+            <button class="btn" type="submit" id="fnSave">Save</button>
+          </span>
+        </div>
+      </form>
+    </div>
+  </div>
+<script>
+const params = new URLSearchParams(location.search);
+let claim = null, ref = null, selectedClaimant = null, pendingFiles = [];
+
+const lineLabel = (p, l) => `${p.name} / ${l.coverage} - ${l.lineNumber}${l.vehicle ? ' - ' + l.vehicle : ''}`;
+
+function renderTree() {
+  const t = document.getElementById('claimTree');
+  t.innerHTML = `<h2>Claim Tree</h2>
+    <div class="kv"><b>Policy</b><a href="#">${esc(claim.policyNumber)}</a><span class="arrow">&#9656;</span></div>
+    <div class="kv"><b>Insured</b><a href="#">${esc(claim.insured)}</a><span class="arrow">&#9656;</span></div>
+    <div class="kv"><b>Claim</b><a href="#" id="treeClaim">${esc(claim.claimNumber)}</a><span class="arrow">&#9656;</span></div>
+    <div class="kv"><b>DOL</b><span>${esc(claim.dateOfLoss)}</span><span></span></div>
+    <div class="kv"><b>Owner</b><span>${esc(claim.owner)}</span><span></span></div>
+    <div class="section">Claimants</div>
+    ${claim.claimants.map((p) => `
+      <div class="claimant ${selectedClaimant === p.id ? 'selected' : ''}"><a href="#" data-claimant="${p.id}">${esc(p.name)}</a><span>&#128269;</span><span class="arrow">&#9656;</span></div>
+      ${p.lines.map((l) => `<div class="lineitem"><a href="#" data-claimant="${p.id}">${esc(l.coverage)} - ${l.lineNumber}${l.vehicle ? ' - ' + esc(l.vehicle) : ''}</a><span class="st">${l.status}</span><span class="arrow">&#9656;</span></div>`).join('')}
+    `).join('')}`;
+  t.querySelectorAll('[data-claimant]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); selectedClaimant = a.dataset.claimant; renderTree(); renderMain(); }));
+  document.getElementById('treeClaim').addEventListener('click', (e) => { e.preventDefault(); selectedClaimant = null; renderTree(); renderMain(); });
+}
+
+const field = (label, value) => `<div class="field"><label>${label}</label><div>${esc(value)}</div></div>`;
+
+function renderMain() {
+  const m = document.getElementById('mainPanel');
+  const p = claim.claimants.find((x) => x.id === selectedClaimant);
+  if (p) {
+    m.innerHTML = `<h2>Participant <button class="btn" type="button">Edit</button></h2><div class="sub">&#9662; Participant Details</div><div class="subsub">General Details</div>
+      <div class="grid3">${field('Name', p.name)}${field('Org Type', p.orgType)}${field('Gender', p.gender || '')}
+      ${field('Roles', p.roles.join(', '))}${field('Date of Birth', p.dateOfBirth || '')}${field('Address', p.address || '')}</div>
+      <div class="subsub">Lines</div>
+      <table class="results"><thead><tr><th>Line</th><th>Coverage</th><th>Vehicle</th><th>Status</th><th>Line Owner</th></tr></thead><tbody>
+      ${p.lines.map((l) => `<tr><td>${l.lineNumber}</td><td>${esc(l.coverage)}</td><td>${esc(l.vehicle)}</td><td>${l.status}</td><td>${esc(l.lineOwner)}</td></tr>`).join('')}</tbody></table>`;
+    return;
+  }
+  m.innerHTML = `<h2>Claim <button class="btn" type="button">Edit</button></h2><div class="sub">&#9662; Loss Summary</div><div class="subsub">Loss Details</div>
+    <div class="grid3">${field('Claim Type', claim.claimType)}${field('Line of Business', claim.lineOfBusiness)}${field('Reason for Call', claim.reasonForCall)}
+    ${field('Claim File Status', claim.status)}${field('Claim File Type', 'Normal')}${field('Complexity', claim.complexity)}
+    ${field('Date of Loss', claim.dateOfLoss)}${field('Date Reported', claim.dateReported)}${field('Reported By', claim.reportedBy)}
+    ${field('Reported To', claim.reportedTo)}${field('Company', claim.company)}${field('Claim Source Type', claim.claimSourceType)}</div>
+    <div style="padding:0 60px 14px">${field('Loss Description', claim.lossDescription)}</div>`;
+}
+
+async function loadNotesAndTasks() {
+  const [{ fileNotes }, { tasks }] = await Promise.all([api(`/claims/${claim.claimNumber}/file-notes`), api(`/claims/${claim.claimNumber}/tasks`)]);
+  document.getElementById('noteList').innerHTML = fileNotes.map((n) => `
+    <div class="note-item"><b>${esc(n.subject)}</b> ${sourceBadge(n.source)}
+      <div class="meta">${esc(n.category)} / ${esc(n.subcategory)} &middot; ${esc(n.claimantLineLabel)} &middot; ${esc(n.createdBy)} &middot; ${fmtTime(n.createdAt)}</div>
+      <div>${esc(n.note)}</div>
+      ${n.attachments.map((a) => `<div class="meta">&#128206; ${a.url ? `<a href="${esc(a.url)}" target="_blank">${esc(a.fileName)}</a>` : esc(a.fileName)}</div>`).join('')}
+      ${n.notified.length ? `<div class="meta">Notified: ${esc(n.notified.join(', '))}</div>` : ''}
+    </div>`).join('') || '<div class="muted" style="padding:10px">No file notes</div>';
+  document.getElementById('taskRows').innerHTML = tasks.map((t) => `
+    <tr><td><a href="/tasks.html?id=${t.id}">${esc(t.type)}</a><div class="muted">${esc(t.name)}</div></td><td>${t.status}</td><td>${prioBadge(t.priority)}</td><td>${esc(t.dueDate)}</td>
+    <td>${esc(t.performer)}</td><td>${esc(t.level)}</td><td><a href="/tasks.html?id=${t.id}">View / Edit</a></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No tasks</td></tr>';
+}
+
+const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(label ?? v)}</option>`;
+
+function openFileNote() {
+  document.getElementById('fnCategory').innerHTML = opt('', '') + ref.categories.map((c) => opt(c)).join('');
+  document.getElementById('fnSubcategory').innerHTML = ref.subcategories.map((c) => opt(c, c, c === 'Documentation')).join('');
+  document.getElementById('fnAccess').innerHTML = ref.accessLevels.map((c) => opt(c)).join('');
+  document.getElementById('fnClaimantLine').innerHTML = opt('', '(1) All') + claim.claimants.flatMap((p) => p.lines.map((l) => opt(l.id, '(1) ' + lineLabel(p, l)))).join('');
+  document.getElementById('fnParticipants').innerHTML = opt('', '') + claim.claimants.map((p) => opt(p.name)).join('');
+  document.getElementById('fnNotify').innerHTML = opt('', '-- None --') + ref.employees.map((e) => opt(e.name)).join('');
+  document.getElementById('fileNoteForm').reset();
+  pendingFiles = []; renderAtt(); updateCounts();
+  document.getElementById('fileNoteModal').classList.add('open');
+}
+const closeFileNote = () => document.getElementById('fileNoteModal').classList.remove('open');
+
+function renderAtt() {
+  document.getElementById('fnAttRows').innerHTML = pendingFiles.map((f, i) => `
+    <tr><td><input data-att-name="${i}" value="${esc(f.fileName.replace(/\.pdf$/i, ''))}" style="width:85%" />.pdf</td>
+    <td><input data-att-desc="${i}" value="${esc(f.description || '')}" style="width:100%" /></td>
+    <td><span style="cursor:pointer" data-att-del="${i}">&#128465;</span></td></tr>`).join('') || '<tr><td colspan="3" class="muted">No attachments</td></tr>';
+  document.querySelectorAll('[data-att-del]').forEach((el) => el.addEventListener('click', () => { pendingFiles.splice(+el.dataset.attDel, 1); renderAtt(); }));
+}
+
+function addFiles(files) {
+  [...files].forEach((file) => {
+    const reader = new FileReader();
+    reader.onload = () => { pendingFiles.push({ fileName: file.name, contentType: file.type, contentBase64: String(reader.result) }); renderAtt(); };
+    reader.readAsDataURL(file);
+  });
+}
+
+function updateCounts() {
+  const v = document.getElementById('fnNote').value;
+  document.getElementById('fnCounts').textContent = `Words: ${v.trim() ? v.trim().split(/\s+/).length : 0}  Characters: ${v.length}`;
+}
+
+async function saveFileNote(e) {
+  e.preventDefault();
+  document.querySelectorAll('[data-att-name]').forEach((el) => { pendingFiles[+el.dataset.attName].fileName = el.value.trim() + '.pdf'; });
+  document.querySelectorAll('[data-att-desc]').forEach((el) => { pendingFiles[+el.dataset.attDesc].description = el.value; });
+  const notify = document.getElementById('fnNotify').value;
+  const participant = document.getElementById('fnParticipants').value;
+  const body = {
+    category: document.getElementById('fnCategory').value,
+    subcategory: document.getElementById('fnSubcategory').value,
+    claimantLineId: document.getElementById('fnClaimantLine').value || null,
+    access: document.getElementById('fnAccess').value,
+    participants: participant ? [participant] : [],
+    subject: document.getElementById('fnSubject').value,
+    note: document.getElementById('fnNote').value || document.getElementById('fnSubject').value,
+    attachments: pendingFiles,
+    notify: notify ? [notify] : [],
+  };
+  try {
+    const { task } = await api(`/claims/${claim.claimNumber}/file-notes`, { method: 'POST', body: JSON.stringify(body) });
+    closeFileNote(); toast(`File note saved. Activity "${task.type}" created for ${task.performer}.`);
+    loadNotesAndTasks();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function init() {
+  renderChrome('claim', 'Home &raquo; Claim');
+  const number = params.get('claim') || localStorage.getItem('fbfs.lastClaim');
+  ref = await api('/reference');
+  if (!number) { document.getElementById('mainPanel').innerHTML = '<div style="padding:12px">Select a claim from <a href="/index.html">Claim Search</a>.</div>'; return; }
+  claim = (await api('/claims/' + encodeURIComponent(number))).claim;
+  localStorage.setItem('fbfs.lastClaim', claim.claimNumber);
+  document.title = 'Claims - ' + claim.claimNumber;
+  renderTree(); renderMain(); await loadNotesAndTasks();
+  if (params.get('newNote') === '1') openFileNote();
+  setInterval(loadNotesAndTasks, 4000);
+}
+
+document.getElementById('actNewFileNote').addEventListener('click', openFileNote);
+document.getElementById('actViewNotes').addEventListener('click', () => document.getElementById('notesPanel').scrollIntoView());
+document.getElementById('actViewTasks').addEventListener('click', () => document.getElementById('tasksPanel').scrollIntoView());
+document.getElementById('fnClose').addEventListener('click', closeFileNote);
+document.getElementById('fnCancel').addEventListener('click', closeFileNote);
+document.getElementById('fnFile').addEventListener('change', (e) => addFiles(e.target.files));
+document.getElementById('fnAttachAdd').addEventListener('click', () => {
+  const url = document.getElementById('fnAttachUrl').value.trim();
+  if (!/^https?:\/\//i.test(url)) { toast('Enter an http(s) document link', true); return; }
+  const name = document.getElementById('fnAttachName').value.trim() || decodeURIComponent(url.split('?')[0].split('/').pop() || 'Document');
+  pendingFiles.push({ fileName: /\.pdf$/i.test(name) ? name : name + '.pdf', url });
+  document.getElementById('fnAttachUrl').value = ''; document.getElementById('fnAttachName').value = '';
+  renderAtt();
+});
+document.getElementById('fnNote').addEventListener('input', updateCounts);
+document.getElementById('fnNotifyOwner').addEventListener('click', (e) => { e.preventDefault(); document.getElementById('fnNotify').value = claim.owner; });
+const drop = document.getElementById('fnDrop');
+drop.addEventListener('dragover', (e) => e.preventDefault());
+drop.addEventListener('drop', (e) => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+document.getElementById('fileNoteForm').addEventListener('submit', saveFileNote);
+init().catch((err) => toast(err.message, true));
+</script>
+</body>
+</html>

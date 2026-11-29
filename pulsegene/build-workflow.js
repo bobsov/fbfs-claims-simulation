@@ -1,0 +1,226 @@
+/* Builds the importable PulseGene flow (ZIP with manifest.json) for the FBFS mailroom indexing demo.
+ * The Transform nodes embed fbfs-indexing-rules.js verbatim, so the flow runs the same code as the unit tests.
+ * Usage: node pulsegene/build-workflow.js  ->  pulsegene/dist/fbfs-mailroom-indexing.zip */
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const dir = __dirname;
+const rulesSource = fs
+  .readFileSync(path.join(dir, 'fbfs-indexing-rules.js'), 'utf8')
+  .replace(/\nif \(typeof module[\s\S]*$/, '\n');
+const splittingInstruction = fs.readFileSync(path.join(dir, 'splitting-instruction.md'), 'utf8');
+
+const W = 226;
+const H = 246;
+const node = (id, type, x, y, title, data) => ({
+  id,
+  type,
+  width: W,
+  height: H,
+  position: { x, y },
+  data: { type, nodeId: id, title, description: '', tags: [], tagsFilter: [], deletable: true, style: { width: 400, height: 500 }, ...data, config: { tags: [], tagsFilter: [], ...(data.config || {}) } },
+});
+const transform = (id, x, y, title, script) => node(id, 'Transform', x, y, title, { script, language: 'javascript', config: { script, language: 'javascript' } });
+const http = (id, x, y, title, method, url, body) => {
+  const data = {
+    id,
+    url,
+    method,
+    auth: { type: 'none' },
+    headers: { 'Content-Type': 'application/json', 'X-FBFS-API-Key': '{{intake.apiKey}}' },
+    body: body || '',
+    formData: {},
+    queryParams: {},
+    outputAs: '',
+    responseType: 'auto',
+    useIncomingBody: false,
+    cookieConfig: { useCookies: false, storeCookies: false, cookieVariableName: '', cookieSourceVariable: '' },
+    errorHandling: { enabled: false, errorRoutes: [], statusCodes: [] },
+  };
+  return node(id, 'HttpRequest', x, y, title, { ...data, config: { headers: data.headers } });
+};
+const edge = (source, target, sourceHandle = null, type = 'gradient') => ({
+  id: `e-${source}-${target}${sourceHandle ? `-${sourceHandle}` : ''}`,
+  source,
+  target,
+  sourceHandle,
+  targetHandle: null,
+  type,
+  animated: type !== 'dashed',
+});
+
+const intakeScript = `// ClouGene folder watch posts { event, data: { file: { url, name, type } } }; a manual run can pass file_url / file_name.
+const v = context.variables || {};
+const file = (v.data && v.data.file) || {};
+const fileUrl = file.url || v.file_url || '';
+const fileName = file.name || v.file_name || decodeURIComponent(String(fileUrl).split('?')[0].split('/').pop() || 'scan.pdf');
+if (!fileUrl) throw new Error('No scanned file: expected data.file.url (ClouGene folder watch) or file_url');
+if (file.type && file.type !== 'application/pdf') throw new Error('Mailroom indexing only handles PDF scans, got ' + file.type);
+return {
+  fileUrl,
+  fileName,
+  receivedAt: v.timestamp || new Date().toISOString(),
+  claimsUrl: String(v.FBFS_CLAIMS_URL || 'http://host.docker.internal:8099').replace(/\\/$/, ''),
+  apiKey: v.FBFS_API_KEY || 'test-fbfs-api-key-12345',
+  // URL the BrowGene browser can open (may differ from the API URL the worker uses).
+  claimsUiUrl: String(v.FBFS_CLAIMS_UI_URL || v.FBFS_CLAIMS_URL || 'http://host.docker.internal:8099').replace(/\\/$/, ''),
+  // Document types entered through the claims screen by BrowGene instead of the API ("none" = API only).
+  screenEntryDocTypes: String(v.FBFS_SCREEN_ENTRY || 'VEHICLE_TITLE').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean),
+};`;
+
+const browTask = `Open {{intake.claimsUiUrl}}/claim.html?claim={{rules.claimNumber}}
+You are a mailroom indexer working in the Farm Bureau Claims system. Stay on this page; do not open any other URL.
+
+1. In "Page Actions" on the left, click "New File Note".
+2. In the "New File Note" dialog fill in:
+   - Category: select "{{rules.fileNote.category}}"
+   - Subcategory: select "Documentation"
+   - Claimant / Line: select the option that contains "{{rules.lineLabel}}"
+   - Access: select "General"
+   - Subject: type exactly: {{rules.fileNote.subject}}
+   - Note: type exactly: {{rules.fileNote.note}}
+   - Attach from document link: paste {{rules.attachmentUrl}}
+   - File name (next to it): type {{rules.attachmentName}}
+   - Click "Add link" and check that the file appears in the File Name table.
+   - Notify Performers: select "{{rules.performer}}"
+3. Click "Save".
+4. Confirm a file note with the subject above is listed under "File Notes" and a "Review File Note" task is listed under "Tasks".
+
+Use the values exactly as given. Return JSON: {"saved": true|false, "subject": "<subject shown>", "claimantLine": "<line shown>", "task": "<task performer>"}`;
+
+const prepareScript = `${rulesSource}
+const candidates = [context.nodeResults?.fbfsSplit, context.variables?.fbfsSplit, context.nodeResults?.fbfsSplit?.data, context.nodeResults?.fbfsSplit_raw];
+const split = candidates.find((x) => x && (Array.isArray(x.split_results) || Array.isArray(x.split_files)));
+if (!split) throw new Error('ScribeGene split result not found');
+const out = prepareDocuments(split, context.nodeResults?.intake || {});
+if (!out.documents.length) throw new Error('ScribeGene returned no documents for ' + out.sourceFileName);
+return out;`;
+
+const rulesScript = `${rulesSource}
+const result = applyIndexingRules(LOOP_ITEM, context.nodeResults?.claimLookup || {});
+// Loop iteration outputs persist, so keep a running log of every document for the run summary.
+const previous = (loopCurrentIndex > 0 && context.nodeResults?.rules?.processed) || [];
+result.processed = previous.concat([{ pages: result.pages, docType: result.docType, decision: result.decision, claimNumber: result.claimNumber, line: result.lineLabel, subject: result.fileNote.subject, performer: result.performer, exceptions: result.exceptions, warnings: result.warnings }]);
+return result;`;
+
+const summaryScript = `const processed = context.nodeResults?.rules?.processed || [];
+return {
+  sourceFile: context.nodeResults?.intake?.fileName,
+  documents: processed.length,
+  autoIndexed: processed.filter((p) => p.decision === 'AUTO').length,
+  sentToReview: processed.filter((p) => p.decision !== 'AUTO').length,
+  results: processed,
+};`;
+
+const nodes = [
+  node('settings', 'ConvoTrigger', 0, 300, 'Workflow Settings', {
+    isListening: true,
+    triggerConfig: {
+      prompt: '@fbfs_mailroom_indexing',
+      triggerType: 'conversation',
+      sendWebhookAcknowledgement: true,
+      testPayload: { event: 'file.created', data: { file: { name: 'SCAN-20261120-BATCH.pdf', type: 'application/pdf', url: 'https://<clougene>/api/files/<id>/download' } } },
+    },
+  }),
+  transform('intake', 350, 300, 'Mailroom Intake', intakeScript),
+  node('fbfsSplit', 'ScribeGene', 700, 300, 'Split & Classify Scan', {
+    operation: 'split_pdf',
+    model: '',
+    file_path: '{{intake.fileUrl}}',
+    current_file_name: '{{intake.fileName}}',
+    splitting_instruction: splittingInstruction,
+    split_by_doctype: true,
+    create_files: true,
+    upload_destination: 'clougene',
+    folder_path: 'fbfs-mailroom/indexed',
+    outputAs: 'fbfsSplit',
+    unlock_pdf: true,
+    system_prompt: '',
+    config: { operation: 'split_pdf' },
+  }),
+  transform('prepare', 1050, 300, 'Pair Splits + Extracted Fields', prepareScript),
+  node('docLoop', 'Loop', 1400, 300, 'For Each Document', {
+    config: { loopType: 'array', arrayPath: 'prepare.documents', count: 50, executionMode: 'sequential', collectFilterType: '', collectFromNodeId: '', collectOutputPath: '' },
+  }),
+  http('claimLookup', 1750, 600, 'Claims System Lookup', 'GET', '{{intake.claimsUrl}}/api/v1/claims/lookup?{{LOOP_ITEM.lookupQuery}}'),
+  transform('rules', 2100, 600, 'FBFS Indexing Rules', rulesScript),
+  node('needsReview', 'If', 2450, 600, 'Needs Human Review?', { condition: "!nodeResults.rules || nodeResults.rules.decision !== 'AUTO'" }),
+  node('screenEntry', 'If', 2800, 800, 'Enter via Claims Screen?', {
+    condition: '(function () { try { return (nodeResults.intake.screenEntryDocTypes || []).indexOf(nodeResults.rules.docType) >= 0; } catch (e) { return false; } })()',
+  }),
+  node('browgeneFileNote', 'BrowGene', 3150, 650, 'BrowGene: File Note on Screen', {
+    agent_type: 'org',
+    execution_mode: 'agentic',
+    llm_provider: 'google',
+    llm_model_name: '',
+    use_cloud_api: true,
+    extract_as_json: true,
+    output_schema: '{"saved": true, "subject": "", "claimantLine": "", "task": ""}',
+    agentTaskDescription: browTask,
+    enable_recording: true,
+    enable_snapshots: true,
+    snapshot_mode: 'random',
+    snapshot_count: 3,
+    snapshot_at_steps: [],
+    snapshot_interval_seconds: 30,
+    enable_screenshot_pdf: false,
+    screenshot_pdf_save_to_clougene: false,
+    screenshot_pdf_clougene_folder: '',
+    script_config: { url: '', actions: [], timeout: 30000, outputAs: 'webScriptResult', variables: {} },
+  }),
+  http('postFileNote', 3150, 950, 'Create File Note', 'POST', '{{intake.claimsUrl}}/api/v1/claims/{{rules.claimNumber}}/file-notes', '{{rules.fileNote}}'),
+  http('updateActivity', 3500, 950, 'Update Review Activity', 'PATCH', '{{intake.claimsUrl}}/api/v1/tasks/{{postFileNote.task.id}}', '{{rules.taskUpdate}}'),
+  node('exceptionQueue', 'RouteGene', 2800, 400, 'Mailroom Exception Queue', {
+    useAdditionalFileSources: true,
+    useClouGeneFiles: false,
+    useExternalFiles: false,
+    config: {
+      boardId: '',
+      statusConfigId: '',
+      typeConfigId: 'default',
+      status: 'OPEN',
+      title: 'Indexing review: {{rules.docType}} - {{LOOP_ITEM.subject.first}} {{LOOP_ITEM.subject.last}} ({{intake.fileName}} p{{rules.pages}})',
+      description: '{{rules.reviewSummary}}',
+      initialNote: 'Proposed file note: {{rules.fileNote.category}} / {{rules.fileNote.subject}}',
+      initialComment: '',
+      useAdditionalFileSources: true,
+      additionalFileSources: [
+        { id: 'scan-split', name: 'Split document', enabled: true, variableName: '{{LOOP_ITEM.file}}', fieldMapping: { id: 'id', url: 'url', name: 'name' } },
+      ],
+    },
+  }),
+  transform('runSummary', 1750, 100, 'Run Summary', summaryScript),
+];
+
+const edges = [
+  edge('settings', 'intake'),
+  edge('intake', 'fbfsSplit'),
+  edge('fbfsSplit', 'prepare'),
+  edge('prepare', 'docLoop'),
+  edge('docLoop', 'claimLookup', 'loop-body', 'dashed'),
+  edge('claimLookup', 'rules'),
+  edge('rules', 'needsReview'),
+  edge('needsReview', 'exceptionQueue', 'true', 'conditional'),
+  edge('needsReview', 'screenEntry', 'false', 'conditional'),
+  edge('screenEntry', 'browgeneFileNote', 'true', 'conditional'),
+  edge('screenEntry', 'postFileNote', 'false', 'conditional'),
+  edge('postFileNote', 'updateActivity'),
+  edge('docLoop', 'runSummary'),
+];
+
+const workflow = {
+  name: 'FBFS Mailroom Indexing',
+  description: 'ClouGene scan folder -> ScribeGene split/classify/extract -> FBFS indexing rules -> File Note + Review activity in the claims system, exceptions to RouteGene.',
+  workflowType: 'pulsegene',
+  nodes,
+  edges,
+};
+
+const out = path.join(dir, 'dist');
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(path.join(out, 'fbfs-mailroom-indexing.json'), JSON.stringify(workflow, null, 2));
+fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ exportedAt: new Date().toISOString(), exportedBy: 'svg-fbfs-claims-simulation', workflowCount: 1 }, null, 2));
+execFileSync('zip', ['-j', '-q', path.join(out, 'fbfs-mailroom-indexing.zip'), path.join(out, 'manifest.json'), path.join(out, 'fbfs-mailroom-indexing.json')]);
+console.log(`Wrote ${path.join(out, 'fbfs-mailroom-indexing.zip')} (${nodes.length} nodes, ${edges.length} edges)`);

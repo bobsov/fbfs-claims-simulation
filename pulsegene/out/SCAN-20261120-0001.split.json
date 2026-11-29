@@ -1,0 +1,28 @@
+{
+  "title": "Mailroom scan - 1 document",
+  "summary": "Signed USPS PS Form 3811 Domestic Return Receipt for Natsuyo Bisking on claim A684174C00, delivered NOV 17 2026.",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "SIGNED_DOMESTIC_RETURN_RECEIPT",
+      "start_page": 1,
+      "end_page": 1,
+      "claim_number": "A684174C00",
+      "subject_last_name": "Bisking",
+      "subject_first_name": "Natsuyo",
+      "signature_present": true,
+      "delivery_date": "NOV 17 2026",
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": null,
+      "date_of_service": null,
+      "total_charge": null,
+      "is_workers_comp": false,
+      "confidence": 0.99,
+      "evidence": "Claim number A684174C00 and addressee Natsuyo Bisking are printed in section '1. Article Addressed to:' on page 1; signature in box A and stamp 'NOV 17 2026' in box D."
+    }
+  ]
+}

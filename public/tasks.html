@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Claims - Tasks</title>
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</head>
+<body>
+  <div id="chrome"></div>
+  <div class="layout"><div class="content" id="view"></div></div>
+<script>
+const params = new URLSearchParams(location.search);
+let ref = null;
+
+async function renderList() {
+  renderChrome('tasks', 'Home &raquo; Tasks');
+  const performer = params.get('performer') || '';
+  const status = params.get('status') || '';
+  const claimFilter = params.get('claim') || '';
+  const qs = new URLSearchParams({ ...(performer && { performer }), ...(status && { status }), ...(claimFilter && { claimNumber: claimFilter }) });
+  const { tasks } = await api('/tasks?' + qs);
+  const groups = {};
+  tasks.forEach((t) => (groups[t.claimNumber] = groups[t.claimNumber] || []).push(t));
+  document.getElementById('view').innerHTML = `
+    <div class="panel">
+      <h2>Results <span><button class="btn" type="button" disabled>Add Library Task</button> <button class="btn" type="button" disabled>Add Task</button></span></h2>
+      <form class="search" id="filterForm">
+        <select id="fPerformer" name="performer"><option value="">All performers</option>${ref.employees.map((e) => `<option ${e.name === performer ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
+        <select id="fStatus" name="status"><option value="">Any status</option>${['Open', 'Completed'].map((s) => `<option ${s === status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <input id="fClaim" name="claim" placeholder="Claim number" value="${esc(claimFilter)}" />
+        <button class="btn" type="submit">Filter</button>
+      </form>
+      <table class="results">
+        <thead><tr><th>Task</th><th>Task Status</th><th>Priority</th><th>Due</th><th>Performer</th><th>Updated By</th><th></th></tr></thead>
+        <tbody>${Object.entries(groups).map(([c, list]) => `<tr class="group"><td colspan="7">&#9662; Claim: <a href="/claim.html?claim=${c}">${c}</a></td></tr>` + list.map((t) => `
+          <tr><td style="padding-left:24px"><a href="/tasks.html?id=${t.id}">${esc(t.type)}</a><div class="muted">${esc(t.name)}</div><div class="muted">${esc(t.level)}</div></td>
+          <td>${t.status}</td><td>${prioBadge(t.priority)}</td><td>${esc(t.dueDate)}</td><td>${esc(t.performer)}</td><td>${esc(t.updatedBy)}</td>
+          <td><select data-action="${t.id}" aria-label="Task actions"><option value="">&#9656;</option><option value="complete">Complete</option><option value="edit">View / Edit</option><option value="reassign">Reassign</option></select></td></tr>`).join('')).join('') || '<tr><td colspan="7" class="muted">No tasks</td></tr>'}</tbody>
+      </table>
+    </div>`;
+  document.getElementById('filterForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const p = new URLSearchParams();
+    const v = (id) => document.getElementById(id).value;
+    if (v('fPerformer')) p.set('performer', v('fPerformer'));
+    if (v('fStatus')) p.set('status', v('fStatus'));
+    if (v('fClaim')) p.set('claim', v('fClaim'));
+    location.search = p.toString();
+  });
+  document.querySelectorAll('[data-action]').forEach((sel) => sel.addEventListener('change', async () => {
+    const id = sel.dataset.action;
+    if (sel.value === 'complete') { await api('/tasks/' + id, { method: 'PATCH', body: JSON.stringify({ status: 'Completed' }) }); toast('Task completed'); renderList(); }
+    if (sel.value === 'edit' || sel.value === 'reassign') location.href = '/tasks.html?id=' + id;
+  }));
+}
+
+async function renderEdit(id) {
+  renderChrome('tasks', 'Home &raquo; Tasks &raquo; Task Management');
+  const { task: t } = await api('/tasks/' + id);
+  const sel = (id, values, current, disabled) => `<select id="${id}" name="${id}" ${disabled ? 'disabled' : ''}>${values.map((v) => `<option ${v === current ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  document.getElementById('view').innerHTML = `
+    <form class="panel" id="taskForm">
+      <h2>Task Management <span><button class="btn" type="button" id="tmBack">Back</button> <button class="btn" type="submit" id="tmSave">Save</button></span></h2>
+      <div class="subsub">Task Attributes</div>
+      <div style="padding:10px 60px">
+        <div class="frow one"><div class="f"><label for="tmName">Task Name</label><input id="tmName" name="name" value="${esc(t.name)}" /></div></div>
+        <div class="frow one"><div class="f"><label for="tmComments">Comments</label><textarea id="tmComments" name="comments" style="height:50px">${esc(t.comments)}</textarea></div></div>
+        <div class="frow" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="f"><label>Category</label>${sel('tmCategory', ['(1) ' + t.category], '(1) ' + t.category, true)}</div>
+          <div class="f"><label class="req">Type</label>${sel('tmType', ref.taskTypes, t.type, true)}</div>
+          <div class="f"><label>Access</label>${sel('tmAccess', ref.accessLevels, t.access, true)}</div>
+          <div class="f"><label for="tmPriority">Priority</label>${sel('tmPriority', ref.priorities, t.priority)}</div>
+          <div class="f"><label>Source</label>${sel('tmSource', [t.source], t.source, true)}</div>
+          <div class="f"><label>Mandatory</label><input type="checkbox" ${t.mandatory ? 'checked' : ''} disabled style="width:auto" /></div>
+        </div>
+        <div class="frow"><div class="f"><label>Level</label><input id="tmLevel" value="${esc(t.level)}" disabled /></div><div class="f"><label>Status</label>${sel('tmStatus', ['Open', 'Completed'], t.status)}</div></div>
+      </div>
+      <div class="subsub">Performer / Participant</div>
+      <div style="padding:10px 60px 20px">
+        <div class="frow one"><div class="f"><label class="req" for="tmPerformer">Performer</label>${sel('tmPerformer', ref.employees.map((e) => e.name), t.performer)}</div></div>
+        <div class="muted">Claim <a href="/claim.html?claim=${t.claimNumber}">${t.claimNumber}</a> &middot; created ${fmtTime(t.createdAt)} &middot; last updated by ${esc(t.updatedBy)} ${fmtTime(t.updatedAt)}</div>
+      </div>
+    </form>`;
+  document.getElementById('tmBack').addEventListener('click', () => history.length > 1 ? history.back() : (location.href = '/tasks.html'));
+  document.getElementById('taskForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value;
+    try {
+      await api('/tasks/' + id, { method: 'PATCH', body: JSON.stringify({ name: v('tmName'), comments: v('tmComments'), priority: v('tmPriority'), performer: v('tmPerformer'), status: v('tmStatus') }) });
+      toast('Task saved');
+    } catch (err) { toast(err.message, true); }
+  });
+}
+
+(async () => {
+  ref = await api('/reference');
+  params.get('id') ? await renderEdit(params.get('id')) : await renderList();
+})().catch((err) => toast(err.message, true));
+</script>
+</body>
+</html>

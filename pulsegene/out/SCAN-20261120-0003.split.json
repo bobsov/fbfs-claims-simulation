@@ -1,0 +1,28 @@
+{
+  "title": "Mailroom scan - 1 documents",
+  "summary": "Workers' compensation CMS-1500 medical bill and supporting radiology report from Allina Health System for Vinata Coren (claim A868838W00).",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "MEDICAL_BILL",
+      "start_page": 1,
+      "end_page": 3,
+      "claim_number": "A868838W00",
+      "subject_last_name": "Coren",
+      "subject_first_name": "Vinata",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": "ALLINA HEALTH SYSTEM",
+      "date_of_service": "07/21/2026",
+      "total_charge": 373.5,
+      "is_workers_comp": true,
+      "confidence": 0.99,
+      "evidence": "Claim number A868838W00 in box 11b on page 1; patient name Coren, Vinata in box 2 on page 1; supporting records on pages 2-3 kept together per workers' compensation rule."
+    }
+  ]
+}

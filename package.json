@@ -1,0 +1,32 @@
+{
+  "name": "svg-fbfs-claims-simulation",
+  "version": "1.0.0",
+  "description": "Farm Bureau Financial Services claims admin simulation (Claim Tree, File Notes, Tasks) for the Solvrays mailroom indexing demo",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc && rm -rf dist/public && mkdir -p dist/public && cp -r public/. dist/public/",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "reset": "tsx src/reset.ts",
+    "test": "tsx --test pulsegene/fbfs-indexing-rules.test.ts"
+  },
+  "engines": {
+    "node": "20.x"
+  },
+  "author": "Solvrays",
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.22.3"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.17.6",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

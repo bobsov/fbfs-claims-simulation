@@ -1,0 +1,48 @@
+{
+  "title": "Mailroom scan - 2 documents",
+  "summary": "Document 1 (page 1) is a CMS-1500 medical bill from County of Ellis for Neelofar Buckley under claim A513004P04. Document 2 (pages 2-4) is the accompanying Ellis County EMS prehospital care report for Neelofar Buckley from 06/06/2026.",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "MEDICAL_BILL",
+      "start_page": 1,
+      "end_page": 1,
+      "claim_number": "A513004P04",
+      "subject_last_name": "Buckley",
+      "subject_first_name": "Neelofar",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": "COUNTY OF ELLIS",
+      "date_of_service": "06/06/2026",
+      "total_charge": 3335.0,
+      "is_workers_comp": false,
+      "confidence": 0.99,
+      "evidence": "Claim number A513004P04 is in box 1a on page 1; patient name Buckley, Neelofar is in box 2."
+    },
+    {
+      "doc_type": "MEDICAL_REPORT",
+      "start_page": 2,
+      "end_page": 4,
+      "claim_number": null,
+      "subject_last_name": "Buckley",
+      "subject_first_name": "Neelofar",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": "ELLIS COUNTY EMS",
+      "date_of_service": "06/06/2026",
+      "total_charge": null,
+      "is_workers_comp": false,
+      "confidence": 0.97,
+      "evidence": "Patient name Buckley, Neelofar is in the header and Patient Information section on pages 2-4; no claim number appears on these pages."
+    }
+  ]
+}
