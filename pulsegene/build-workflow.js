@@ -207,6 +207,15 @@ const nodes = [
     },
   }),
   transform('runSummary', 1750, 100, 'Run Summary', summaryScript),
+  node('webhookResponse', 'WebhookResponse', 2100, 100, 'Return Summary', {
+    statusCode: 200,
+    responseFormat: 'json',
+    useIncomingData: false,
+    variablePath: '',
+    staticResponse: '{{runSummary.data}}',
+    headers: {},
+    filename: '',
+  }),
 ];
 
 const edges = [
@@ -223,6 +232,7 @@ const edges = [
   edge('screenEntry', 'postFileNote', 'false', 'conditional'),
   edge('postFileNote', 'updateActivity'),
   edge('docLoop', 'runSummary'),
+  edge('runSummary', 'webhookResponse'),
 ];
 
 const workflow = {

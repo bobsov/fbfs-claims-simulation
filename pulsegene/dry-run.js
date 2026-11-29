@@ -117,6 +117,8 @@ const evalIf = (id) => {
   }
   await runTransform('runSummary');
   const s = context.nodeResults.runSummary.data;
+  const response = interpolate(byId.webhookResponse.data.staticResponse);
+  if (!response || response.documents !== s.documents) throw new Error(`webhookResponse resolved to ${JSON.stringify(response)}`);
   console.log(`${s.sourceFile}: ${s.documents} documents, ${s.autoIndexed} auto-indexed, ${s.sentToReview} to review`);
 })().catch((e) => {
   console.error(e);
