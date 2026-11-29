@@ -1,6 +1,9 @@
 /* Dry-runs dist/fbfs-mailroom-indexing.json without PulseGene: executes the flow's Transform scripts with the same
  * sandbox wrapper as svg-solvrays transform.ts, evaluates the If condition, resolves {{...}} templates and sends the
  * HTTP requests to the claims simulation. The ScribeGene step is replayed from pulsegene/out/<scan>.split.json.
+ * Results are stored like svg-solvrays workflow-engine.ts: a Transform result is { data: <result>, endpoint } in
+ * context[id], variables[id] and nodeResults[id] (fields also spread into variables); HTTP/ScribeGene results as-is.
+ * Templates resolve like utils.ts resolveContextPath (one ".data" unwrap); Loop arrayPath = lodash.get(variables).
  * Usage: node pulsegene/dry-run.js SCAN-20261120-0004.pdf [http://localhost:8099] */
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +14,23 @@ const flow = JSON.parse(fs.readFileSync(path.join(__dirname, 'dist', 'fbfs-mailr
 const byId = Object.fromEntries(flow.nodes.map((n) => [n.id, n]));
 const context = { variables: { data: { file: { name: scan, type: 'application/pdf', url: `${claimsUrl}/demo/${scan}` } }, FBFS_CLAIMS_URL: claimsUrl, FBFS_SCREEN_ENTRY: process.env.FBFS_SCREEN_ENTRY || 'none' }, nodeResults: {} };
 
-const resolvePath = (expr) => expr.split('.').reduce((o, k) => (o == null ? undefined : o[k]), { ...context.variables, ...context.nodeResults });
+const nodeCtx = {};
+const walk = (obj, parts) => parts.reduce((o, k) => (o == null ? undefined : o[k]), obj);
+const resolvePath = (expr) => {
+  const parts = expr.split('.');
+  if (parts[0] === 'LOOP_ITEM') return walk(context.variables.LOOP_ITEM, parts.slice(1));
+  if (parts[0] === 'variables') return walk(context.variables, parts.slice(1));
+  if (parts[0] in nodeCtx) {
+    let cur = nodeCtx[parts[0]];
+    let rest = parts.slice(1);
+    if (rest[0] === 'data' && cur && cur.data) {
+      cur = cur.data;
+      rest = rest.slice(1);
+    }
+    return walk(cur, rest);
+  }
+  return walk(context.variables, parts);
+};
 const interpolate = (tpl) => {
   const whole = /^\{\{(.+?)\}\}$/.exec(String(tpl).trim());
   if (whole && !whole[1].includes('{{')) {
@@ -24,8 +43,14 @@ const interpolate = (tpl) => {
   });
 };
 const store = (id, data) => {
+  nodeCtx[id] = data;
   context.nodeResults[id] = data;
+  context.variables[id] = data;
   if (byId[id] && byId[id].data.outputAs) context.variables[byId[id].data.outputAs] = data;
+};
+const storeTransform = (id, result) => {
+  if (result && typeof result === 'object' && !Array.isArray(result)) Object.assign(context.variables, result);
+  store(id, { data: result, endpoint: result && result.endpoint });
 };
 
 async function runTransform(id) {
@@ -36,12 +61,13 @@ async function runTransform(id) {
     const loopCurrentIndex = context.variables?.loopCurrentIndex; const loopTotalItems = context.variables?.loopTotalItems;
     ${keys.map((k) => `const ${k} = context.variables['${k}'];`).join('\n')}
     return (async () => { try { ${script} } catch (error) { throw new Error('Transform script error: ' + error.message); } })();`;
-  store(id, await new Function(wrapped)({}, context));
+  storeTransform(id, await new Function(wrapped)({}, context));
 }
 
 async function runHttp(id) {
   const d = byId[id].data;
   const url = interpolate(d.url);
+  if (/\{\{/.test(url)) throw new Error(`${id}: unresolved template in URL ${url}`);
   const headers = Object.fromEntries(Object.entries(d.headers).map(([k, v]) => [k, interpolate(v)]));
   const body = d.body ? interpolate(d.body) : undefined;
   const res = await fetch(url, { method: d.method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -51,8 +77,11 @@ async function runHttp(id) {
 }
 
 const evalIf = (id) => {
+  const proxied = Object.fromEntries(Object.entries(context.nodeResults).map(([k, v]) => [k, v && typeof v === 'object' && !('output' in v) ? new Proxy(v, { get: (t, p, r) => (p === 'output' ? t : Reflect.get(t, p, r)) }) : v]));
   const fn = new Function('nodeResults', `return (${byId[id].data.condition});`);
-  return !!fn(context.nodeResults);
+  const out = fn(proxied);
+  if (out && typeof out === 'object') throw new Error(`${id}: condition returned an object (safeEval error)`);
+  return !!out;
 };
 
 (async () => {
@@ -64,13 +93,16 @@ const evalIf = (id) => {
     split_results: split.split_plan,
     split_files: split.split_plan.map((p, i) => ({ doc_type: p.doc_type, start_page: p.start_page, end_page: p.end_page, filename: `${p.doc_type}_pages_${p.start_page}-${p.end_page}.pdf`, file_id: `split_${i}`, file_url: `${claimsUrl}/demo/${scan}` })),
   });
+  const splitPath = interpolate(byId.fbfsSplit.data.file_path);
+  if (splitPath !== context.variables.data.file.url) throw new Error(`fbfsSplit.file_path resolved to ${splitPath}`);
   await runTransform('prepare');
-  const docs = interpolate(`{{${byId.docLoop.data.config.arrayPath}}}`);
+  const docs = walk(context.variables, byId.docLoop.data.config.arrayPath.split('.'));
+  if (!Array.isArray(docs)) throw new Error(`Loop arrayPath ${byId.docLoop.data.config.arrayPath} is not an array`);
   for (let i = 0; i < docs.length; i++) {
     Object.assign(context.variables, { LOOP_ITEM: docs[i], loopCurrentItem: docs[i], loopCurrentIndex: i, loopTotalItems: docs.length });
     await runHttp('claimLookup');
     await runTransform('rules');
-    const r = context.nodeResults.rules;
+    const r = context.nodeResults.rules.data;
     if (evalIf('needsReview')) {
       console.log(`  REVIEW  p${r.pages} ${r.docType} -> RouteGene "${interpolate(byId.exceptionQueue.data.config.title)}"`);
       r.exceptions.forEach((e) => console.log(`          ${e}`));
@@ -84,7 +116,7 @@ const evalIf = (id) => {
     }
   }
   await runTransform('runSummary');
-  const s = context.nodeResults.runSummary;
+  const s = context.nodeResults.runSummary.data;
   console.log(`${s.sourceFile}: ${s.documents} documents, ${s.autoIndexed} auto-indexed, ${s.sentToReview} to review`);
 })().catch((e) => {
   console.error(e);

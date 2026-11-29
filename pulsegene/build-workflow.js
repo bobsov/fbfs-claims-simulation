@@ -28,7 +28,7 @@ const http = (id, x, y, title, method, url, body) => {
     url,
     method,
     auth: { type: 'none' },
-    headers: { 'Content-Type': 'application/json', 'X-FBFS-API-Key': '{{intake.apiKey}}' },
+    headers: { 'Content-Type': 'application/json', 'X-FBFS-API-Key': '{{intake.data.apiKey}}' },
     body: body || '',
     formData: {},
     queryParams: {},
@@ -69,44 +69,60 @@ return {
   screenEntryDocTypes: String(v.FBFS_SCREEN_ENTRY || 'VEHICLE_TITLE').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean),
 };`;
 
-const browTask = `Open {{intake.claimsUiUrl}}/claim.html?claim={{rules.claimNumber}}
+const browTask = `Open {{intake.data.claimsUiUrl}}/claim.html?claim={{rules.data.claimNumber}}
 You are a mailroom indexer working in the Farm Bureau Claims system. Stay on this page; do not open any other URL.
 
 1. In "Page Actions" on the left, click "New File Note".
 2. In the "New File Note" dialog fill in:
-   - Category: select "{{rules.fileNote.category}}"
+   - Category: select "{{rules.data.fileNote.category}}"
    - Subcategory: select "Documentation"
-   - Claimant / Line: select the option that contains "{{rules.lineLabel}}"
+   - Claimant / Line: select the option that contains "{{rules.data.lineLabel}}"
    - Access: select "General"
-   - Subject: type exactly: {{rules.fileNote.subject}}
-   - Note: type exactly: {{rules.fileNote.note}}
-   - Attach from document link: paste {{rules.attachmentUrl}}
-   - File name (next to it): type {{rules.attachmentName}}
+   - Subject: type exactly: {{rules.data.fileNote.subject}}
+   - Note: type exactly: {{rules.data.fileNote.note}}
+   - Attach from document link: paste {{rules.data.attachmentUrl}}
+   - File name (next to it): type {{rules.data.attachmentName}}
    - Click "Add link" and check that the file appears in the File Name table.
-   - Notify Performers: select "{{rules.performer}}"
+   - Notify Performers: select "{{rules.data.performer}}"
 3. Click "Save".
 4. Confirm a file note with the subject above is listed under "File Notes" and a "Review File Note" task is listed under "Tasks".
 
 Use the values exactly as given. Return JSON: {"saved": true|false, "subject": "<subject shown>", "claimantLine": "<line shown>", "task": "<task performer>"}`;
 
 const prepareScript = `${rulesSource}
+// PulseGene stores a Transform result as { data: <result>, endpoint }; HTTP/ScribeGene results are stored as-is.
+const nodeData = (id) => {
+  const v = context.nodeResults && context.nodeResults[id];
+  return v && v.data && typeof v.data === 'object' && !Array.isArray(v.data) && Object.keys(v).every((k) => k === 'data' || k === 'endpoint') ? v.data : v;
+};
 const candidates = [context.nodeResults?.fbfsSplit, context.variables?.fbfsSplit, context.nodeResults?.fbfsSplit?.data, context.nodeResults?.fbfsSplit_raw];
 const split = candidates.find((x) => x && (Array.isArray(x.split_results) || Array.isArray(x.split_files)));
 if (!split) throw new Error('ScribeGene split result not found');
-const out = prepareDocuments(split, context.nodeResults?.intake || {});
+if (split.fallback || split.error) throw new Error('ScribeGene could not split the scan: ' + (split.error || split.summary));
+const out = prepareDocuments(split, nodeData('intake') || {});
 if (!out.documents.length) throw new Error('ScribeGene returned no documents for ' + out.sourceFileName);
 return out;`;
 
 const rulesScript = `${rulesSource}
-const result = applyIndexingRules(LOOP_ITEM, context.nodeResults?.claimLookup || {});
+// PulseGene stores a Transform result as { data: <result>, endpoint }; HTTP/ScribeGene results are stored as-is.
+const nodeData = (id) => {
+  const v = context.nodeResults && context.nodeResults[id];
+  return v && v.data && typeof v.data === 'object' && !Array.isArray(v.data) && Object.keys(v).every((k) => k === 'data' || k === 'endpoint') ? v.data : v;
+};
+const result = applyIndexingRules(LOOP_ITEM, nodeData('claimLookup') || {});
 // Loop iteration outputs persist, so keep a running log of every document for the run summary.
-const previous = (loopCurrentIndex > 0 && context.nodeResults?.rules?.processed) || [];
+const previous = (loopCurrentIndex > 0 && (nodeData('rules') || {}).processed) || [];
 result.processed = previous.concat([{ pages: result.pages, docType: result.docType, decision: result.decision, claimNumber: result.claimNumber, line: result.lineLabel, subject: result.fileNote.subject, performer: result.performer, exceptions: result.exceptions, warnings: result.warnings }]);
 return result;`;
 
-const summaryScript = `const processed = context.nodeResults?.rules?.processed || [];
+const summaryScript = `// PulseGene stores a Transform result as { data: <result>, endpoint }; HTTP/ScribeGene results are stored as-is.
+const nodeData = (id) => {
+  const v = context.nodeResults && context.nodeResults[id];
+  return v && v.data && typeof v.data === 'object' && !Array.isArray(v.data) && Object.keys(v).every((k) => k === 'data' || k === 'endpoint') ? v.data : v;
+};
+const processed = (nodeData('rules') || {}).processed || [];
 return {
-  sourceFile: context.nodeResults?.intake?.fileName,
+  sourceFile: (nodeData('intake') || {}).fileName,
   documents: processed.length,
   autoIndexed: processed.filter((p) => p.decision === 'AUTO').length,
   sentToReview: processed.filter((p) => p.decision !== 'AUTO').length,
@@ -127,8 +143,8 @@ const nodes = [
   node('fbfsSplit', 'ScribeGene', 700, 300, 'Split & Classify Scan', {
     operation: 'split_pdf',
     model: '',
-    file_path: '{{intake.fileUrl}}',
-    current_file_name: '{{intake.fileName}}',
+    file_path: '{{intake.data.fileUrl}}',
+    current_file_name: '{{intake.data.fileName}}',
     splitting_instruction: splittingInstruction,
     split_by_doctype: true,
     create_files: true,
@@ -141,13 +157,13 @@ const nodes = [
   }),
   transform('prepare', 1050, 300, 'Pair Splits + Extracted Fields', prepareScript),
   node('docLoop', 'Loop', 1400, 300, 'For Each Document', {
-    config: { loopType: 'array', arrayPath: 'prepare.documents', count: 50, executionMode: 'sequential', collectFilterType: '', collectFromNodeId: '', collectOutputPath: '' },
+    config: { loopType: 'array', arrayPath: 'prepare.data.documents', count: 50, executionMode: 'sequential', collectFilterType: '', collectFromNodeId: '', collectOutputPath: '' },
   }),
-  http('claimLookup', 1750, 600, 'Claims System Lookup', 'GET', '{{intake.claimsUrl}}/api/v1/claims/lookup?{{LOOP_ITEM.lookupQuery}}'),
+  http('claimLookup', 1750, 600, 'Claims System Lookup', 'GET', '{{intake.data.claimsUrl}}/api/v1/claims/lookup?{{LOOP_ITEM.lookupQuery}}'),
   transform('rules', 2100, 600, 'FBFS Indexing Rules', rulesScript),
-  node('needsReview', 'If', 2450, 600, 'Needs Human Review?', { condition: "!nodeResults.rules || nodeResults.rules.decision !== 'AUTO'" }),
+  node('needsReview', 'If', 2450, 600, 'Needs Human Review?', { condition: "(function () { try { var r = nodeResults.rules; r = r && r.data && r.data.decision ? r.data : r; return !r || r.decision !== 'AUTO'; } catch (e) { return true; } })()" }),
   node('screenEntry', 'If', 2800, 800, 'Enter via Claims Screen?', {
-    condition: '(function () { try { return (nodeResults.intake.screenEntryDocTypes || []).indexOf(nodeResults.rules.docType) >= 0; } catch (e) { return false; } })()',
+    condition: '(function () { try { var i = nodeResults.intake, r = nodeResults.rules; i = i && i.data && i.data.screenEntryDocTypes ? i.data : i; r = r && r.data && r.data.docType ? r.data : r; return (i.screenEntryDocTypes || []).indexOf(r.docType) >= 0; } catch (e) { return false; } })()',
   }),
   node('browgeneFileNote', 'BrowGene', 3150, 650, 'BrowGene: File Note on Screen', {
     agent_type: 'org',
@@ -169,8 +185,8 @@ const nodes = [
     screenshot_pdf_clougene_folder: '',
     script_config: { url: '', actions: [], timeout: 30000, outputAs: 'webScriptResult', variables: {} },
   }),
-  http('postFileNote', 3150, 950, 'Create File Note', 'POST', '{{intake.claimsUrl}}/api/v1/claims/{{rules.claimNumber}}/file-notes', '{{rules.fileNote}}'),
-  http('updateActivity', 3500, 950, 'Update Review Activity', 'PATCH', '{{intake.claimsUrl}}/api/v1/tasks/{{postFileNote.task.id}}', '{{rules.taskUpdate}}'),
+  http('postFileNote', 3150, 950, 'Create File Note', 'POST', '{{intake.data.claimsUrl}}/api/v1/claims/{{rules.data.claimNumber}}/file-notes', '{{rules.data.fileNote}}'),
+  http('updateActivity', 3500, 950, 'Update Review Activity', 'PATCH', '{{intake.data.claimsUrl}}/api/v1/tasks/{{postFileNote.task.id}}', '{{rules.data.taskUpdate}}'),
   node('exceptionQueue', 'RouteGene', 2800, 400, 'Mailroom Exception Queue', {
     useAdditionalFileSources: true,
     useClouGeneFiles: false,
@@ -180,9 +196,9 @@ const nodes = [
       statusConfigId: '',
       typeConfigId: 'default',
       status: 'OPEN',
-      title: 'Indexing review: {{rules.docType}} - {{LOOP_ITEM.subject.first}} {{LOOP_ITEM.subject.last}} ({{intake.fileName}} p{{rules.pages}})',
-      description: '{{rules.reviewSummary}}',
-      initialNote: 'Proposed file note: {{rules.fileNote.category}} / {{rules.fileNote.subject}}',
+      title: 'Indexing review: {{rules.data.docType}} - {{LOOP_ITEM.subject.first}} {{LOOP_ITEM.subject.last}} ({{intake.data.fileName}} p{{rules.data.pages}})',
+      description: '{{rules.data.reviewSummary}}',
+      initialNote: 'Proposed file note: {{rules.data.fileNote.category}} / {{rules.data.fileNote.subject}}',
       initialComment: '',
       useAdditionalFileSources: true,
       additionalFileSources: [
