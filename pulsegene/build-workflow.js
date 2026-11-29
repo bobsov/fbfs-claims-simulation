@@ -61,10 +61,10 @@ return {
   fileUrl,
   fileName,
   receivedAt: v.timestamp || new Date().toISOString(),
-  claimsUrl: String(v.FBFS_CLAIMS_URL || 'http://host.docker.internal:8099').replace(/\\/$/, ''),
+  claimsUrl: String(v.FBFS_CLAIMS_URL || 'https://svg-fbfs-claims-simulation.onrender.com').replace(/\\/$/, ''),
   apiKey: v.FBFS_API_KEY || 'test-fbfs-api-key-12345',
   // URL the BrowGene browser can open (may differ from the API URL the worker uses).
-  claimsUiUrl: String(v.FBFS_CLAIMS_UI_URL || v.FBFS_CLAIMS_URL || 'http://host.docker.internal:8099').replace(/\\/$/, ''),
+  claimsUiUrl: String(v.FBFS_CLAIMS_UI_URL || v.FBFS_CLAIMS_URL || 'https://svg-fbfs-claims-simulation.onrender.com').replace(/\\/$/, ''),
   // Document types entered through the claims screen by BrowGene instead of the API ("none" = API only).
   screenEntryDocTypes: String(v.FBFS_SCREEN_ENTRY || 'VEHICLE_TITLE').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean),
 };`;

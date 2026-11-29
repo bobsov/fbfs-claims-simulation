@@ -60,7 +60,7 @@ Cleaning applied to the FBFS samples: claim loss dates/descriptions aligned with
 ## PulseGene setup (target environment)
 
 1. Deploy the simulation where the PulseGene worker **and** BrowGene can reach it.
-2. PulseGene → Globals: `FBFS_CLAIMS_URL` (worker → simulation), `FBFS_CLAIMS_UI_URL` (BrowGene browser → simulation,
+2. PulseGene → Globals: `FBFS_CLAIMS_URL` (worker → simulation; defaults to https://svg-fbfs-claims-simulation.onrender.com), `FBFS_CLAIMS_UI_URL` (BrowGene browser → simulation,
    if different), `FBFS_API_KEY`, optional `FBFS_SCREEN_ENTRY` (default `VEHICLE_TITLE`; `none` = API only;
    comma list of doc types entered on screen by BrowGene).
 3. `node pulsegene/build-workflow.js`, import `pulsegene/dist/fbfs-mailroom-indexing.zip`, open
