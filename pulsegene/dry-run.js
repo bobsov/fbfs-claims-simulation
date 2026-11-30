@@ -88,6 +88,7 @@ const evalIf = (id) => {
   await runTransform('intake');
   const split = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', scan.replace('.pdf', '.split.json')), 'utf8'));
   // Shape of the PulseGene ScribeGene split_pdf result (split_results + split_files with ClouGene URLs).
+  await runHttp('readBarcodes');
   store('fbfsSplit', {
     ...split,
     split_results: split.split_plan,
@@ -123,7 +124,7 @@ const evalIf = (id) => {
       await runHttp('postFileNote');
       await runHttp('updateActivity');
       const t = context.nodeResults.updateActivity.task;
-      console.log(`  AUTO    p${r.pages} ${r.fileNote.category} "${r.fileNote.subject}" -> ${context.nodeResults.postFileNote.fileNote.claimantLineLabel}; task ${t.priority} for ${t.performer}`);
+      console.log(`  AUTO    p${r.pages} [prio ${r.handling.priority}] ${r.fileNote.category} "${r.fileNote.subject}" -> ${context.nodeResults.postFileNote.fileNote.claimantLineLabel}; task ${t.priority} for ${t.performer}${t.dueAt ? `, due ${t.dueAt} (SLA ${t.slaHours}h)` : ''}`);
     }
   }
   await runTransform('runSummary');

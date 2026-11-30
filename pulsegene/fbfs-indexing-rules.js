@@ -11,7 +11,31 @@ const FBFS_DOC_RULES = {
   MEDICAL_REPORT: { category: 'Med Report/Rcd', priority: 'Medium', owner: 'line', linePreference: /personal injury protection|medical payments|work comp/i },
   PIP_BENEFITS_APPLICATION: { category: 'PIP Benefits Application', priority: 'Medium', owner: 'line', linePreference: /personal injury protection/i },
   MEDICAL_AUTHORIZATION: { category: 'Medical Authorization', priority: 'Medium', owner: 'line', linePreference: /personal injury protection|medical payments|work comp/i },
+  // Checks: expedited path - handling priority 1, 3-hour SLA, subrogation work group.
+  SUBROGATION_CHECK: { category: 'Subrogation', priority: 'High', owner: 'queue', queue: 'Work Group-Subrogation', slaHours: 3, handlingPriority: 1, linePreference: /collision|comprehensive|property damage/i },
 };
+
+// FBFS handling priority (1 = most urgent) from mailroom barcodes / cover sheets, by prefix.
+const FBFS_BARCODE_PRIORITY = [
+  { prefix: 'CHK', priority: 1, label: 'Annuity & Checks' },
+  { prefix: 'ANN', priority: 1, label: 'Annuity & Checks' },
+  { prefix: 'LAPP', priority: 2, label: 'Life Applications' },
+  { prefix: 'NB', priority: 3, label: 'New Business' },
+  { prefix: 'PAYC', priority: 4, label: 'Payment contracts' },
+  { prefix: 'PSC', priority: 5, label: 'Policy service changes' },
+];
+const FBFS_DEFAULT_HANDLING = { priority: 5, label: 'Policy service changes' };
+
+/** Handling priority for a document: barcode on its pages first, then the document type, then the default. */
+function fbfsHandlingPriority(docType, barcodes) {
+  for (const b of barcodes || []) {
+    const rule = FBFS_BARCODE_PRIORITY.find((r) => String(b.text || '').toUpperCase().startsWith(r.prefix));
+    if (rule) return { priority: rule.priority, label: rule.label, source: `barcode ${b.text}` };
+  }
+  const t = FBFS_DOC_RULES[docType];
+  if (t && t.handlingPriority) return { priority: t.handlingPriority, label: 'Annuity & Checks', source: 'document type' };
+  return { ...FBFS_DEFAULT_HANDLING, source: 'default' };
+}
 
 const FBFS_MIN_CONFIDENCE = 0.75;
 const SMALL_WORDS = new Set(['of', 'and', 'the', 'for', 'at', 'in', 'on']);
@@ -98,7 +122,8 @@ function fbfsReceivedDate(fileName, fallbackIso) {
  * Step 1 (after ScribeGene split_pdf): pair each split_results entry (classification + extracted fields)
  * with its split file, and let a medical report inherit provider/date of service from the bill it came with.
  */
-function prepareDocuments(splitResponse, intake) {
+function prepareDocuments(splitResponse, intake, barcodeResponse) {
+  const barcodes = Array.isArray(barcodeResponse && barcodeResponse.barcodes) ? barcodeResponse.barcodes : [];
   const plan = Array.isArray(splitResponse && splitResponse.split_results) ? splitResponse.split_results : [];
   const files = Array.isArray(splitResponse && splitResponse.split_files) ? splitResponse.split_files : [];
   const sourceName = (intake && intake.fileName) || '';
@@ -121,6 +146,8 @@ function prepareDocuments(splitResponse, intake) {
       providerName: p.provider_name || '',
       dateOfService: p.date_of_service || null,
       totalCharge: p.total_charge == null ? null : p.total_charge,
+      check: { payer: p.check_payer || '', payee: p.check_payee || '', amount: p.check_amount == null ? null : Number(p.check_amount), number: p.check_number || '', date: p.check_date || null },
+      barcodes: barcodes.filter((b) => b.page >= p.start_page && b.page <= p.end_page).map((b) => ({ page: b.page, format: b.format, text: b.text })),
       isWorkersComp: p.is_workers_comp === true,
       confidence: typeof p.confidence === 'number' ? p.confidence : 0.5,
       evidence: p.evidence || '',
@@ -129,6 +156,10 @@ function prepareDocuments(splitResponse, intake) {
       file: { url: file.file_url || (intake && intake.fileUrl) || '', name: file.filename || sourceName, id: file.file_id || '' },
     };
   });
+
+  for (const doc of documents) doc.handling = fbfsHandlingPriority(doc.docType, doc.barcodes);
+  // Expedited path: most urgent first (stable, so equal priorities keep scan order).
+  documents.sort((a, b) => a.handling.priority - b.handling.priority || a.index - b.index);
 
   for (const doc of documents.filter((d) => d.docType === 'MEDICAL_REPORT')) {
     const bill = documents.find(
@@ -256,6 +287,14 @@ function applyIndexingRules(doc, lookup) {
       subject = `Completed Med Auth Form Received ${doc.receivedDate}`;
       attachmentName = 'Med Auth';
       break;
+    case 'SUBROGATION_CHECK': {
+      const c = doc.check || {};
+      const amount = typeof c.amount === 'number' && Number.isFinite(c.amount) ? `$${c.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
+      subject = `Subro Check Received-${fbfsTitleCase(c.payer)}-${amount}${c.number ? `-#${c.number}` : ''}`;
+      attachmentName = 'Subro Check';
+      if (!c.payer || !amount) exceptions.push('Check payer or amount could not be read');
+      break;
+    }
     default:
       subject = `Unindexed document - ${doc.docType}`;
       attachmentName = doc.file.name || 'Document';
@@ -265,7 +304,9 @@ function applyIndexingRules(doc, lookup) {
   }
 
   // FBFS: WC and non-medical documents go to the Claim Owner; Personal Lines medical documents go to the Med Pay/PIP Line Owner.
-  const performer = claim ? (rule && rule.owner === 'line' && !isWorkComp && line ? line.lineOwner : claim.owner) : null;
+  const performer = claim
+    ? rule && rule.owner === 'queue' ? rule.queue : rule && rule.owner === 'line' && !isWorkComp && line ? line.lineOwner : claim.owner
+    : null;
   const decision = exceptions.length ? 'REVIEW' : 'AUTO';
 
   return {
@@ -294,9 +335,13 @@ function applyIndexingRules(doc, lookup) {
       notify: performer ? [performer] : [],
       createdBy: 'Solvrays Indexing',
     },
+    handling: doc.handling || fbfsHandlingPriority(doc.docType, doc.barcodes),
+    barcodes: doc.barcodes || [],
+    check: doc.docType === 'SUBROGATION_CHECK' ? doc.check : null,
     taskUpdate: {
       name: subject,
       priority: rule ? rule.priority : 'Medium',
+      ...(rule && rule.slaHours ? { slaHours: rule.slaHours } : {}),
       performer,
       comments: warnings.join('\n'),
       updatedBy: 'Solvrays Indexing',
@@ -308,6 +353,7 @@ function applyIndexingRules(doc, lookup) {
       `Proposed claim: ${claim ? claim.claimNumber : 'not found'}`,
       `Proposed line: ${claimant && line ? `${claimant.name} / ${line.coverage} - ${line.lineNumber}` : 'unresolved'}`,
       `Proposed file note: ${rule ? rule.category : '-'} / ${subject}`,
+      `Handling priority: ${(doc.handling || {}).priority || '-'} (${(doc.handling || {}).label || '-'}, ${(doc.handling || {}).source || '-'})`,
       `Performer: ${performer || '-'}`,
       ...exceptions.map((e) => `EXCEPTION: ${e}`),
       ...warnings.map((w) => `NOTE: ${w}`),
@@ -317,5 +363,5 @@ function applyIndexingRules(doc, lookup) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { prepareDocuments, applyIndexingRules, fbfsParseClaimNumber, fbfsNormalizeClaimNumber, fbfsParseDate, fbfsTitleCase, fbfsReceivedDate, FBFS_DOC_RULES };
+  module.exports = { prepareDocuments, applyIndexingRules, fbfsParseClaimNumber, fbfsNormalizeClaimNumber, fbfsParseDate, fbfsTitleCase, fbfsReceivedDate, fbfsHandlingPriority, FBFS_DOC_RULES, FBFS_BARCODE_PRIORITY };
 }

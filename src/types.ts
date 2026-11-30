@@ -97,6 +97,9 @@ export interface Task {
   performer: string;
   status: TaskStatus;
   dueDate: string;
+  /** Set when the task has an SLA in hours (e.g. checks: 3): exact due time = createdAt + slaHours. */
+  dueAt?: string;
+  slaHours?: number;
   createdAt: string;
   updatedAt: string;
   updatedBy: string;
@@ -199,6 +202,7 @@ export interface UpdateTaskInput {
   status?: TaskStatus;
   level?: string;
   updatedBy?: string;
+  slaHours?: number;
 }
 
 export interface ParticipantMatch {

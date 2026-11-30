@@ -127,7 +127,7 @@ async function loadNotesAndTasks() {
       ${n.notified.length ? `<div class="meta">Notified: ${esc(n.notified.join(', '))}</div>` : ''}
     </div>`).join('') || '<div class="muted" style="padding:10px">No file notes</div>';
   document.getElementById('taskRows').innerHTML = tasks.map((t) => `
-    <tr><td><a href="/tasks.html?id=${t.id}">${esc(t.type)}</a><div class="muted">${esc(t.name)}</div></td><td>${t.status}</td><td>${prioBadge(t.priority)}</td><td>${esc(t.dueDate)}</td>
+    <tr><td><a href="/tasks.html?id=${t.id}">${esc(t.type)}</a><div class="muted">${esc(t.name)}</div></td><td>${t.status}</td><td>${prioBadge(t.priority)}</td><td>${dueCell(t)}</td>
     <td>${esc(t.performer)}</td><td>${esc(t.level)}</td><td><a href="/tasks.html?id=${t.id}">View / Edit</a></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No tasks</td></tr>';
 }
 

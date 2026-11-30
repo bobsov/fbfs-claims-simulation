@@ -36,7 +36,7 @@ async function renderList() {
         <thead><tr><th>Task</th><th>Task Status</th><th>Priority</th><th>Due</th><th>Performer</th><th>Updated By</th><th></th></tr></thead>
         <tbody>${Object.entries(groups).map(([c, list]) => `<tr class="group"><td colspan="7">&#9662; Claim: <a href="/claim.html?claim=${c}">${c}</a></td></tr>` + list.map((t) => `
           <tr><td style="padding-left:24px"><a href="/tasks.html?id=${t.id}">${esc(t.type)}</a><div class="muted">${esc(t.name)}</div><div class="muted">${esc(t.level)}</div></td>
-          <td>${t.status}</td><td>${prioBadge(t.priority)}</td><td>${esc(t.dueDate)}</td><td>${esc(t.performer)}</td><td>${esc(t.updatedBy)}</td>
+          <td>${t.status}</td><td>${prioBadge(t.priority)}</td><td>${dueCell(t)}</td><td>${esc(t.performer)}</td><td>${esc(t.updatedBy)}</td>
           <td><select data-action="${t.id}" aria-label="Task actions"><option value="">&#9656;</option><option value="complete">Complete</option><option value="edit">View / Edit</option><option value="reassign">Reassign</option></select></td></tr>`).join('')).join('') || '<tr><td colspan="7" class="muted">No tasks</td></tr>'}</tbody>
       </table>
     </div>`;

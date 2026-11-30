@@ -1,6 +1,6 @@
 {
-  "title": "Mailroom scan - 1 document",
-  "summary": "Signed USPS PS Form 3811 Domestic Return Receipt for Natsuyo Bisking on claim A684174C00, delivered NOV 17 2026.",
+  "title": "Mailroom scan - 1 documents",
+  "summary": "Page 1 is a signed USPS Domestic Return Receipt (PS Form 3811) addressed to Natsuyo Bisking for claim A684174C00, stamped NOV 17 2026.",
   "classification": "mailroom_batch",
   "typeofInsurance": "P&C claims",
   "split_plan": [
@@ -20,9 +20,14 @@
       "provider_name": null,
       "date_of_service": null,
       "total_charge": null,
-      "is_workers_comp": false,
+      "is_workers_comp": null,
+      "check_payer": null,
+      "check_payee": null,
+      "check_amount": null,
+      "check_number": null,
+      "check_date": null,
       "confidence": 0.99,
-      "evidence": "Claim number A684174C00 and addressee Natsuyo Bisking are printed in section '1. Article Addressed to:' on page 1; signature in box A and stamp 'NOV 17 2026' in box D."
+      "evidence": "Claim number A684174C00 and addressee Natsuyo Bisking are printed in section 1 ('Article Addressed to') on page 1; signature in box A and post office stamp 'NOV 17 2026' in section D."
     }
   ]
 }

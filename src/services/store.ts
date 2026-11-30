@@ -37,6 +37,7 @@ export const FILE_NOTE_CATEGORIES = [
   'PIP Benefits Application',
   'Police Report',
   'Recorded Statement',
+  'Subrogation',
   'Salvage',
   'Title',
 ];
@@ -327,6 +328,15 @@ class Store {
         changes.push(`${key}: ${t[key]} -> ${v}`);
         (t as unknown as Record<string, unknown>)[key] = v;
       }
+    }
+    if (input.slaHours !== undefined && input.slaHours !== null) {
+      const hours = Number(input.slaHours);
+      if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 30) throw new HttpError(400, 'VALIDATION', 'slaHours must be between 0 and 720');
+      const due = new Date(new Date(t.createdAt).getTime() + hours * 3600_000);
+      t.slaHours = hours;
+      t.dueAt = due.toISOString();
+      t.dueDate = formatDate(due);
+      changes.push(`SLA: ${hours}h (due ${t.dueAt})`);
     }
     t.updatedAt = new Date().toISOString();
     t.updatedBy = input.updatedBy ?? (source === 'API' ? 'Solvrays Indexing' : 'Mailroom Indexing');

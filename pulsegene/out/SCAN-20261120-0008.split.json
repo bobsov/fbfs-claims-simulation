@@ -1,0 +1,33 @@
+{
+  "title": "Mailroom scan - 1 document",
+  "summary": "Page 1 is a subrogation recovery check and remittance advice from Granite State Mutual Insurance Company for insured Natsuyo Bisking under claim A684174C00.",
+  "classification": "mailroom_batch",
+  "typeofInsurance": "P&C claims",
+  "split_plan": [
+    {
+      "doc_type": "SUBROGATION_CHECK",
+      "start_page": 1,
+      "end_page": 1,
+      "claim_number": "A684174C00",
+      "subject_last_name": "Bisking",
+      "subject_first_name": "Natsuyo",
+      "signature_present": null,
+      "delivery_date": null,
+      "vehicle_year": null,
+      "vehicle_make": null,
+      "vehicle_model": null,
+      "vin": null,
+      "provider_name": null,
+      "date_of_service": null,
+      "total_charge": null,
+      "is_workers_comp": false,
+      "check_payer": "GRANITE STATE MUTUAL INSURANCE COMPANY",
+      "check_payee": "Farm Bureau Property & Casualty Insurance Company",
+      "check_amount": 4812.37,
+      "check_number": "0048213",
+      "check_date": "11/14/2026",
+      "confidence": 0.99,
+      "evidence": "Claim number and insured name found in the 'Your claim number' and 'Your insured' fields of the remittance advice and check memo on page 1."
+    }
+  ]
+}

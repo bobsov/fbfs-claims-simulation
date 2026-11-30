@@ -66,6 +66,7 @@ return {
   // URL the BrowGene browser can open (may differ from the API URL the worker uses).
   claimsUiUrl: String(v.FBFS_CLAIMS_UI_URL || v.FBFS_CLAIMS_URL || 'https://svg-fbfs-claims-simulation.onrender.com').replace(/\\/$/, ''),
   // ScribeGene for the archive renditions (PDF/A-3b package + redacted copy); inline = no ClouGene upload (testing).
+  barcodeRequest: { file_url: fileUrl },
   scribeGeneUrl: String(v.FBFS_SCRIBEGENE_URL || 'http://svg-scribegene:8000').replace(/\\/$/, ''),
   archiveInline: String(v.FBFS_ARCHIVE_INLINE || '').toLowerCase() === 'true',
   // Document types entered through the claims screen by BrowGene instead of the API ("none" = API only).
@@ -102,7 +103,9 @@ const candidates = [context.nodeResults?.fbfsSplit, context.variables?.fbfsSplit
 const split = candidates.find((x) => x && (Array.isArray(x.split_results) || Array.isArray(x.split_files)));
 if (!split) throw new Error('ScribeGene split result not found');
 if (split.fallback || split.error) throw new Error('ScribeGene could not split the scan: ' + (split.error || split.summary));
-const out = prepareDocuments(split, nodeData('intake') || {});
+// Barcodes on the scan (mailroom cover/label barcodes) set the FBFS handling priority; HTTP results are stored raw.
+const barcodes = (context.nodeResults && context.nodeResults.readBarcodes) || { barcodes: [] };
+const out = prepareDocuments(split, nodeData('intake') || {}, barcodes);
 if (!out.documents.length) throw new Error('ScribeGene returned no documents for ' + out.sourceFileName);
 return out;`;
 
@@ -115,7 +118,7 @@ const nodeData = (id) => {
 const result = applyIndexingRules(LOOP_ITEM, nodeData('claimLookup') || {});
 // Loop iteration outputs persist, so keep a running log of every document for the run summary.
 const previous = (loopCurrentIndex > 0 && (nodeData('rules') || {}).processed) || [];
-result.processed = previous.concat([{ pages: result.pages, docType: result.docType, decision: result.decision, claimNumber: result.claimNumber, line: result.lineLabel, subject: result.fileNote.subject, performer: result.performer, exceptions: result.exceptions, warnings: result.warnings }]);
+result.processed = previous.concat([{ pages: result.pages, docType: result.docType, decision: result.decision, claimNumber: result.claimNumber, line: result.lineLabel, subject: result.fileNote.subject, performer: result.performer, handlingPriority: result.handling ? result.handling.priority : null, slaHours: result.taskUpdate.slaHours || null, exceptions: result.exceptions, warnings: result.warnings }]);
 return result;`;
 
 const nodeDataHelper = `// PulseGene stores a Transform result as { data: <result>, endpoint }; HTTP/ScribeGene results are stored as-is.
@@ -217,6 +220,7 @@ const nodes = [
     },
   }),
   transform('intake', 350, 300, 'Mailroom Intake', intakeScript),
+  http('readBarcodes', 450, 300, 'Read Barcodes (handling priority)', 'POST', '{{intake.data.scribeGeneUrl}}/api/media/barcodes', '{{intake.data.barcodeRequest}}'),
   node('fbfsSplit', 'ScribeGene', 700, 300, 'Split & Classify Scan', {
     operation: 'split_pdf',
     model: '',
@@ -302,7 +306,8 @@ const nodes = [
 
 const edges = [
   edge('settings', 'intake'),
-  edge('intake', 'fbfsSplit'),
+  edge('intake', 'readBarcodes'),
+  edge('readBarcodes', 'fbfsSplit'),
   edge('fbfsSplit', 'prepare'),
   edge('prepare', 'docLoop'),
   edge('docLoop', 'claimLookup', 'loop-body', 'dashed'),

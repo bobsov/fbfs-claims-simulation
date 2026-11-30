@@ -11,6 +11,8 @@ the indexer needs. Read every page, including handwriting, stamps, and barcode l
 - MEDICAL_REPORT: medical records, EMS/ambulance run reports, radiology or office notes.
 - PIP_BENEFITS_APPLICATION: "Application for Benefits - Personal Injury Protection".
 - MEDICAL_AUTHORIZATION: HIPAA authorization to release medical records, including the provider list pages that follow it.
+- SUBROGATION_CHECK: a check (with or without its remittance advice/stub) paid TO Farm Bureau by another insurer or
+  party, e.g. a subrogation or salvage recovery. The stub and the check are one document.
 - CORRESPONDENCE: letters, attorney representation letters, and anything else addressed to the claims department.
 - OTHER: anything else.
 </document_types>
@@ -49,6 +51,9 @@ For each document return:
 - date_of_service: the first date of service on a bill (CMS-1500 box 24A) or the encounter date on a report, MM/DD/YYYY.
 - total_charge: number, bills only.
 - is_workers_comp: true for workers' compensation bills/claims.
+- check_payer, check_payee, check_amount (number), check_number, check_date (MM/DD/YYYY) - checks only. The payer is
+  the company the check is drawn on; for a subrogation check the subject is the Farm Bureau insured named on the stub
+  or memo ("your insured"), and the claim number is Farm Bureau's ("your claim number"), not the payer's own claim.
 - confidence: 0 to 1, your confidence in the boundaries, the type and the claim number together.
 - evidence: one short sentence saying where you found the claim number and the name (page and field).
 Use null for anything not present.

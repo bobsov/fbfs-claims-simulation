@@ -52,3 +52,11 @@ async function resetDemo() {
 const fmtTime = (iso) => new Date(iso).toLocaleString();
 const sourceBadge = (s) => `<span class="badge ${s === 'API' ? 'api' : 'ui'}">${s === 'API' ? 'Solvrays API' : 'Screen'}</span>`;
 const prioBadge = (p) => `<span class="badge ${String(p).toLowerCase()}">${esc(p)}</span>`;
+
+/** Due cell: date, or exact time + SLA badge (red once breached) for tasks with an SLA in hours. */
+function dueCell(t) {
+  if (!t.dueAt) return esc(t.dueDate);
+  const due = new Date(t.dueAt), late = t.status !== 'Completed' && Date.now() > due.getTime();
+  const time = due.toLocaleString([], { month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit' });
+  return `${esc(time)} <span class="badge" style="background:${late ? '#c62828' : '#e65100'};color:#fff" title="Service level: ${t.slaHours} hours">${late ? 'SLA BREACHED' : `SLA ${t.slaHours}h`}</span>`;
+}

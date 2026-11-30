@@ -25,6 +25,7 @@ export const employees: Employee[] = [
   { id: 'E102', name: 'Nicole Howard', team: 'Med Pay / PIP' },
   { id: 'E103', name: 'Mike Kiser', team: 'Med Pay / PIP' },
   { id: 'E104', name: 'Work Group-Exception Queue-Work Comp', team: 'Workers Compensation', isQueue: true },
+  { id: 'E120', name: 'Work Group-Subrogation', team: 'Subrogation & Recovery', isQueue: true },
   { id: 'E105', name: 'Katie Waters', team: 'Workers Compensation' },
   { id: 'E106', name: 'Bailey Pease', team: 'Claims Intake' },
   { id: 'E107', name: 'Anthony Rosazza', team: 'Claims Intake' },
