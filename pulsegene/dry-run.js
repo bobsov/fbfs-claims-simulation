@@ -12,7 +12,7 @@ const scan = process.argv[2] || 'SCAN-20261120-BATCH.pdf';
 const claimsUrl = process.argv[3] || 'http://localhost:8099';
 const flow = JSON.parse(fs.readFileSync(path.join(__dirname, 'dist', 'fbfs-mailroom-indexing.json'), 'utf8'));
 const byId = Object.fromEntries(flow.nodes.map((n) => [n.id, n]));
-const context = { variables: { data: { file: { name: scan, type: 'application/pdf', url: `${claimsUrl}/demo/${scan}` } }, FBFS_CLAIMS_URL: claimsUrl, FBFS_SCREEN_ENTRY: process.env.FBFS_SCREEN_ENTRY || 'none' }, nodeResults: {} };
+const context = { variables: { data: { file: { name: scan, type: 'application/pdf', url: `${claimsUrl}/demo/${scan}` } }, FBFS_CLAIMS_URL: claimsUrl, FBFS_SCREEN_ENTRY: process.env.FBFS_SCREEN_ENTRY || 'none', FBFS_SCRIBEGENE_URL: process.env.FBFS_SCRIBEGENE_URL || 'http://localhost:8077', FBFS_ARCHIVE_INLINE: 'true' }, nodeResults: {} };
 
 const nodeCtx = {};
 const walk = (obj, parts) => parts.reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -106,6 +106,17 @@ const evalIf = (id) => {
     if (evalIf('needsReview')) {
       console.log(`  REVIEW  p${r.pages} ${r.docType} -> RouteGene "${interpolate(byId.exceptionQueue.data.config.title)}"`);
       r.exceptions.forEach((e) => console.log(`          ${e}`));
+    } else {
+      await runTransform('archiveRequest');
+      await runHttp('archiveDoc');
+      await runTransform('filenetRequest');
+      await runHttp('filenetCommit');
+      await runTransform('attachArchive');
+      const a = context.nodeResults.archiveDoc, f = context.nodeResults.attachArchive.data;
+      console.log(`          archive: ${a.package.conformance} (${Object.keys(a.package.parts).join(', ')}), redacted ${a.redacted.redaction_count} PII (verified ${a.redacted.verified}) -> FileNet ${f.filenetId}`);
+    }
+    if (evalIf('needsReview')) {
+      // reported above
     } else if (evalIf('screenEntry')) {
       console.log(`  SCREEN  p${r.pages} ${r.docType} -> BrowGene task:\n${interpolate(byId.browgeneFileNote.data.agentTaskDescription).replace(/^/gm, '          ')}`);
     } else {

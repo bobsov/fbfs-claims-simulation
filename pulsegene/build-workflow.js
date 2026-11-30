@@ -65,6 +65,9 @@ return {
   apiKey: v.FBFS_API_KEY || 'test-fbfs-api-key-12345',
   // URL the BrowGene browser can open (may differ from the API URL the worker uses).
   claimsUiUrl: String(v.FBFS_CLAIMS_UI_URL || v.FBFS_CLAIMS_URL || 'https://svg-fbfs-claims-simulation.onrender.com').replace(/\\/$/, ''),
+  // ScribeGene for the archive renditions (PDF/A-3b package + redacted copy); inline = no ClouGene upload (testing).
+  scribeGeneUrl: String(v.FBFS_SCRIBEGENE_URL || 'http://svg-scribegene:8000').replace(/\\/$/, ''),
+  archiveInline: String(v.FBFS_ARCHIVE_INLINE || '').toLowerCase() === 'true',
   // Document types entered through the claims screen by BrowGene instead of the API ("none" = API only).
   screenEntryDocTypes: String(v.FBFS_SCREEN_ENTRY || 'VEHICLE_TITLE').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean),
 };`;
@@ -79,8 +82,8 @@ You are a mailroom indexer working in the Farm Bureau Claims system. Stay on thi
    - Claimant / Line: select the option that contains "{{rules.data.lineLabel}}"
    - Access: select "General"
    - Subject: type exactly: {{rules.data.fileNote.subject}}
-   - Note: type exactly: {{rules.data.fileNote.note}}
-   - Attach from document link: paste {{rules.data.attachmentUrl}}
+   - Note: type exactly: {{attachArchive.data.fileNote.note}}
+   - Attach from document link: paste {{attachArchive.data.attachmentUrl}}
    - File name (next to it): type {{rules.data.attachmentName}}
    - Click "Add link" and check that the file appears in the File Name table.
    - Notify Performers: select "{{rules.data.performer}}"
@@ -114,6 +117,80 @@ const result = applyIndexingRules(LOOP_ITEM, nodeData('claimLookup') || {});
 const previous = (loopCurrentIndex > 0 && (nodeData('rules') || {}).processed) || [];
 result.processed = previous.concat([{ pages: result.pages, docType: result.docType, decision: result.decision, claimNumber: result.claimNumber, line: result.lineLabel, subject: result.fileNote.subject, performer: result.performer, exceptions: result.exceptions, warnings: result.warnings }]);
 return result;`;
+
+const nodeDataHelper = `// PulseGene stores a Transform result as { data: <result>, endpoint }; HTTP/ScribeGene results are stored as-is.
+const nodeData = (id) => {
+  const v = context.nodeResults && context.nodeResults[id];
+  return v && v.data && typeof v.data === 'object' && !Array.isArray(v.data) && Object.keys(v).every((k) => k === 'data' || k === 'endpoint') ? v.data : v;
+};
+`;
+
+const archiveRequestScript = `${nodeDataHelper}const intake = nodeData('intake') || {};
+const r = nodeData('rules') || {};
+const doc = LOOP_ITEM;
+const name = [doc.subject && doc.subject.first, doc.subject && doc.subject.last].filter(Boolean).join(' ');
+return {
+  file_url: doc.file.url,
+  title: r.fileNote.subject,
+  doc_type: r.docType,
+  fields: { claimNumber: r.claimNumber, claimant: r.claimantName, line: r.lineLabel, documentType: r.docType,
+    category: r.fileNote.category, provider: doc.providerName || null, dateOfService: doc.dateOfService || null,
+    receivedDate: doc.receivedDate, sourceFile: doc.sourceFileName, pages: doc.pages },
+  pii_terms: [...new Set([name, r.claimantName].filter(Boolean))],
+  outputs: ['package', 'redacted'],
+  folder_path: 'fbfs-mailroom/archive/' + r.claimNumber,
+  inline: !!intake.archiveInline,
+};`;
+
+const fileNetRequestScript = `${nodeDataHelper}const r = nodeData('rules') || {};
+const a = (context.nodeResults && context.nodeResults.archiveDoc) || {};
+if (!a.package || !a.redacted) throw new Error('ScribeGene archive did not return the package and redacted renditions');
+const url = (part) => part.file_url || ('data:application/pdf;base64,' + part.content_base64);
+const prop = (identifier, value) => ({ identifier, value: value == null ? null : String(value) });
+const common = [prop('ClaimNumber', r.claimNumber), prop('DocumentType', r.docType), prop('Claimant', r.claimantName),
+  prop('Line', r.lineLabel), prop('ReceivedDate', LOOP_ITEM.receivedDate), prop('SourceFile', LOOP_ITEM.sourceFileName + ' p' + r.pages)];
+const element = (part, name) => ({ type: 'CONTENT_TRANSFER', contentType: 'application/pdf', retrievalName: name, subContentTransfer: { contentUrl: url(part) } });
+const query = \`mutation FileIndexedDocument($folder: String!, $pkgName: String!, $pkgProps: [PropertyIdentifierAndScalarValue!], $pkgContent: [ContentElementInput!]!,
+  $redName: String!, $redProps: [PropertyIdentifierAndScalarValue!], $redContent: [ContentElementInput!]!) {
+  pkg: createDocument(repositoryIdentifier: "FBFSOS", fileInFolderIdentifier: $folder, classIdentifier: "ClaimDocument",
+    documentProperties: { name: $pkgName, properties: $pkgProps, contentElements: { replace: $pkgContent } }, checkinAction: {}) { id name folderPath }
+  red: createDocument(repositoryIdentifier: "FBFSOS", fileInFolderIdentifier: $folder, classIdentifier: "RedactedRendition",
+    documentProperties: { name: $redName, properties: $redProps, contentElements: { replace: $redContent } }, checkinAction: {}) { id name }
+}\`;
+return {
+  query,
+  variables: {
+    folder: '/Claims/' + r.claimNumber,
+    pkgName: r.fileNote.subject,
+    pkgProps: common.concat([prop('ArchiveConformance', a.package.conformance), prop('EmbeddedParts', Object.keys(a.package.parts || {}).join(', '))]),
+    pkgContent: [element(a.package, r.attachmentName + '.pdf')],
+    redName: r.fileNote.subject + ' (redacted)',
+    redProps: common.concat([prop('ArchiveConformance', a.redacted.conformance), prop('RedactionCount', a.redacted.redaction_count),
+      prop('RedactionVerified', a.redacted.verified)]),
+    redContent: [element(a.redacted, r.attachmentName + ' (redacted).pdf')],
+  },
+};`;
+
+const attachArchiveScript = `${nodeDataHelper}const r = nodeData('rules') || {};
+const a = nodeData('archiveDoc') || {};
+// HTTP results are stored as-is: read the GraphQL response raw ({ data, errors }) - nodeData() would unwrap its data.
+const fn = (context.nodeResults && context.nodeResults.filenetCommit) || {};
+if (fn.errors && fn.errors.length) throw new Error('FileNet: ' + fn.errors.map((e) => e.message).join('; '));
+const pkg = fn.data && fn.data.pkg, red = fn.data && fn.data.red;
+if (!pkg || !red) throw new Error('FileNet did not return the created documents');
+const archiveUrl = a.package.file_url || null;
+const note = r.fileNote.subject + '\\n\\nFiled in FileNet (FBFSOS ' + pkg.folderPath + ') as ' + pkg.id +
+  ': PDF/A-3b archive with document.md, document.jsonld and tables.parquet. Redacted copy ' + red.id +
+  ' (' + a.redacted.redaction_count + ' PII redactions, verified: ' + a.redacted.verified + ').';
+const attachment = archiveUrl
+  ? { fileName: r.attachmentName + '.pdf', url: archiveUrl, description: 'PDF/A-3b archive (FileNet ' + pkg.id + ')' }
+  : { fileName: r.attachmentName + '.pdf', contentBase64: a.package.content_base64, description: 'PDF/A-3b archive (FileNet ' + pkg.id + ')' };
+return {
+  fileNote: Object.assign({}, r.fileNote, { note, attachments: [attachment] }),
+  attachmentUrl: archiveUrl || r.attachmentUrl,
+  filenetId: pkg.id,
+  redactedFilenetId: red.id,
+};`;
 
 const summaryScript = `// PulseGene stores a Transform result as { data: <result>, endpoint }; HTTP/ScribeGene results are stored as-is.
 const nodeData = (id) => {
@@ -162,10 +239,15 @@ const nodes = [
   http('claimLookup', 1750, 600, 'Claims System Lookup', 'GET', '{{intake.data.claimsUrl}}/api/v1/claims/lookup?{{LOOP_ITEM.lookupQuery}}'),
   transform('rules', 2100, 600, 'FBFS Indexing Rules', rulesScript),
   node('needsReview', 'If', 2450, 600, 'Needs Human Review?', { condition: "(function () { try { var r = nodeResults.rules; r = r && r.data && r.data.decision ? r.data : r; return !r || r.decision !== 'AUTO'; } catch (e) { return true; } })()" }),
-  node('screenEntry', 'If', 2800, 800, 'Enter via Claims Screen?', {
+  transform('archiveRequest', 2800, 800, 'Archive Request', archiveRequestScript),
+  http('archiveDoc', 3150, 800, 'ScribeGene: PDF/A-3b + Redacted Copy', 'POST', '{{intake.data.scribeGeneUrl}}/api/archive/process', '{{archiveRequest.data}}'),
+  transform('filenetRequest', 3500, 800, 'FileNet createDocument Request', fileNetRequestScript),
+  http('filenetCommit', 3850, 800, 'FileNet P8: File Documents', 'POST', '{{intake.data.claimsUrl}}/content-services/graphql', '{{filenetRequest.data}}'),
+  transform('attachArchive', 4200, 800, 'Link Archive to File Note', attachArchiveScript),
+  node('screenEntry', 'If', 4550, 800, 'Enter via Claims Screen?', {
     condition: '(function () { try { var i = nodeResults.intake, r = nodeResults.rules; i = i && i.data && i.data.screenEntryDocTypes ? i.data : i; r = r && r.data && r.data.docType ? r.data : r; return (i.screenEntryDocTypes || []).indexOf(r.docType) >= 0; } catch (e) { return false; } })()',
   }),
-  node('browgeneFileNote', 'BrowGene', 3150, 650, 'BrowGene: File Note on Screen', {
+  node('browgeneFileNote', 'BrowGene', 4900, 650, 'BrowGene: File Note on Screen', {
     agent_type: 'org',
     execution_mode: 'agentic',
     llm_provider: 'google',
@@ -185,8 +267,8 @@ const nodes = [
     screenshot_pdf_clougene_folder: '',
     script_config: { url: '', actions: [], timeout: 30000, outputAs: 'webScriptResult', variables: {} },
   }),
-  http('postFileNote', 3150, 950, 'Create File Note', 'POST', '{{intake.data.claimsUrl}}/api/v1/claims/{{rules.data.claimNumber}}/file-notes', '{{rules.data.fileNote}}'),
-  http('updateActivity', 3500, 950, 'Update Review Activity', 'PATCH', '{{intake.data.claimsUrl}}/api/v1/tasks/{{postFileNote.task.id}}', '{{rules.data.taskUpdate}}'),
+  http('postFileNote', 4900, 950, 'Create File Note', 'POST', '{{intake.data.claimsUrl}}/api/v1/claims/{{rules.data.claimNumber}}/file-notes', '{{attachArchive.data.fileNote}}'),
+  http('updateActivity', 5250, 950, 'Update Review Activity', 'PATCH', '{{intake.data.claimsUrl}}/api/v1/tasks/{{postFileNote.task.id}}', '{{rules.data.taskUpdate}}'),
   node('exceptionQueue', 'RouteGene', 2800, 400, 'Mailroom Exception Queue', {
     useAdditionalFileSources: true,
     useClouGeneFiles: false,
@@ -227,7 +309,12 @@ const edges = [
   edge('claimLookup', 'rules'),
   edge('rules', 'needsReview'),
   edge('needsReview', 'exceptionQueue', 'true', 'conditional'),
-  edge('needsReview', 'screenEntry', 'false', 'conditional'),
+  edge('needsReview', 'archiveRequest', 'false', 'conditional'),
+  edge('archiveRequest', 'archiveDoc'),
+  edge('archiveDoc', 'filenetRequest'),
+  edge('filenetRequest', 'filenetCommit'),
+  edge('filenetCommit', 'attachArchive'),
+  edge('attachArchive', 'screenEntry'),
   edge('screenEntry', 'browgeneFileNote', 'true', 'conditional'),
   edge('screenEntry', 'postFileNote', 'false', 'conditional'),
   edge('postFileNote', 'updateActivity'),

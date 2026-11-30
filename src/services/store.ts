@@ -94,7 +94,10 @@ class Store {
 
   /** Download a URL into the attachments area (http/https only); keeps just the link if it can't be fetched. */
   async storeRemoteFile(url: string, fileName: string): Promise<{ storedFile?: string; size: number }> {
-    const att = await this.storeAttachment({ fileName, url });
+    const inline = url.match(/^data:([^;,]+)?;base64,(.*)$/s);
+    const att = inline
+      ? await this.storeAttachment({ fileName, contentBase64: inline[2], contentType: inline[1] })
+      : await this.storeAttachment({ fileName, url });
     if (!att.storedFile) return { size: 0 };
     return { storedFile: att.storedFile, size: fs.statSync(path.join(ATTACHMENT_DIR, att.storedFile)).size };
   }
