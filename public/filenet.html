@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FileNet - Object Store FBFSOS</title>
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</head>
+<body>
+  <div id="chrome"></div>
+  <div class="layout">
+    <div class="panel tree" style="width:260px;flex:none">
+      <h2>Object Store FBFSOS</h2>
+      <div id="folders" style="padding:6px"></div>
+    </div>
+    <div class="content">
+      <div class="panel">
+        <h2>Documents <span class="muted" style="font-weight:normal;font-size:11px">FileNet P8 Content Services (simulated) &middot; auto-refreshes</span></h2>
+        <div class="search"><input id="q" placeholder="Filter by claim, name, class or property" aria-label="Filter documents" /></div>
+        <table class="results">
+          <thead><tr><th>Name</th><th>Class</th><th>Folder</th><th>Version</th><th>Key properties</th><th>Content</th><th>Added</th></tr></thead>
+          <tbody id="docRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+<script>
+renderChrome('filenet', 'Home &raquo; FileNet');
+let docs = [], folder = '';
+const KEY_PROPS = ['ClaimNumber', 'DocumentType', 'Claimant', 'ArchiveConformance', 'EmbeddedParts', 'RedactionCount', 'RedactedFrom', 'ReceivedDate'];
+function render() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const folders = [...new Set(docs.map((d) => d.folderPath))].sort();
+  document.getElementById('folders').innerHTML = `<div class="lineitem" style="padding-left:6px"><a href="#" data-folder="">All documents (${docs.length})</a></div>` +
+    folders.map((f) => `<div class="lineitem" style="padding-left:6px"><a href="#" data-folder="${esc(f)}">&#128193; ${esc(f)}</a><span>${docs.filter((d) => d.folderPath === f).length}</span></div>`).join('');
+  document.querySelectorAll('[data-folder]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); folder = a.dataset.folder; render(); }));
+  const rows = docs.filter((d) => (!folder || d.folderPath === folder) && (!q || JSON.stringify(d).toLowerCase().includes(q)));
+  document.getElementById('docRows').innerHTML = rows.map((d) => `
+    <tr><td><b>${esc(d.name)}</b><div class="muted" style="font-size:10px">${esc(d.id)}</div></td><td>${esc(d.className)}</td><td>${esc(d.folderPath)}</td>
+    <td>${d.majorVersionNumber}.${d.minorVersionNumber} ${d.versionStatus === 'RELEASED' ? '' : '(in process)'}</td>
+    <td style="font-size:11px">${d.properties.filter((p) => KEY_PROPS.includes(p.identifier) && p.value).map((p) => `<div><b>${esc(p.identifier)}</b>: ${esc(p.value)}</div>`).join('')}</td>
+    <td>${d.contentElements.map((c) => `<div>&#128196; <a href="${esc(c.storedFile ? '/attachments/' + c.storedFile : c.sourceUrl)}" target="_blank">${esc(c.retrievalName)}</a> <span class="muted">${c.contentSize ? Math.round(c.contentSize / 1024) + ' KB' : 'link'}</span></div>`).join('')}</td>
+    <td>${fmtTime(d.dateCreated)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No documents filed yet</td></tr>';
+}
+async function load() { docs = (await api('/filenet/documents')).documents; render(); }
+document.getElementById('q').addEventListener('input', render);
+load(); setInterval(load, 4000);
+</script>
+</body>
+</html>

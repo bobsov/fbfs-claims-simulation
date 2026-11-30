@@ -20,7 +20,8 @@
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.22.3"
+    "express": "^4.22.3",
+    "graphql": "^16.15.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

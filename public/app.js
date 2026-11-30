@@ -32,6 +32,7 @@ function renderChrome(active, crumbs) {
       <a href="/index.html" class="${active === 'home' ? 'active' : ''}">Home</a>
       <a href="/claim.html${claim ? '?claim=' + encodeURIComponent(claim) : ''}" class="${active === 'claim' ? 'active' : ''}">Claim &#9662;</a>
       <a href="/tasks.html" class="${active === 'tasks' ? 'active' : ''}">Tasks &#9662;</a>
+      <a href="/filenet.html" class="${active === 'filenet' ? 'active' : ''}">FileNet</a>
       <a href="/index.html#utilities">Utilities &#9662;</a>
     </nav>
     <div class="bar"></div>

@@ -122,7 +122,37 @@ export interface AuditEntry {
   detail: string;
 }
 
+export interface FileNetContentElement {
+  elementSequenceNumber: number;
+  contentType: string;
+  retrievalName: string;
+  contentSize: number;
+  sourceUrl?: string;
+  storedFile?: string;
+}
+
+export interface FileNetProperty {
+  identifier: string;
+  value: string | null;
+}
+
+export interface FileNetDocument {
+  id: string;
+  repositoryIdentifier: string;
+  className: string;
+  name: string;
+  folderPath: string;
+  majorVersionNumber: number;
+  minorVersionNumber: number;
+  versionStatus: 'RELEASED' | 'IN_PROCESS';
+  creator: string;
+  dateCreated: string;
+  properties: FileNetProperty[];
+  contentElements: FileNetContentElement[];
+}
+
 export interface StoreData {
+  filenetDocuments?: FileNetDocument[];
   claims: Claim[];
   employees: Employee[];
   fileNotes: FileNote[];

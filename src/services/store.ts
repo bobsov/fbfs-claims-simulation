@@ -83,6 +83,22 @@ class Store {
     this.data.audit = this.data.audit.slice(0, 500);
   }
 
+  /** Raw store access for the FileNet simulation (same JSON file, same reset). */
+  rawData(): StoreData {
+    return this.data;
+  }
+
+  persist(): void {
+    this.save();
+  }
+
+  /** Download a URL into the attachments area (http/https only); keeps just the link if it can't be fetched. */
+  async storeRemoteFile(url: string, fileName: string): Promise<{ storedFile?: string; size: number }> {
+    const att = await this.storeAttachment({ fileName, url });
+    if (!att.storedFile) return { size: 0 };
+    return { storedFile: att.storedFile, size: fs.statSync(path.join(ATTACHMENT_DIR, att.storedFile)).size };
+  }
+
   reset(): void {
     for (const f of fs.readdirSync(ATTACHMENT_DIR)) fs.unlinkSync(path.join(ATTACHMENT_DIR, f));
     this.data = buildSeed();
