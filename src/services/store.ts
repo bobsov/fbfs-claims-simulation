@@ -206,6 +206,8 @@ class Store {
       try {
         const res = await fetch(input.url, { signal: AbortSignal.timeout(20000) });
         if (res.ok) bytes = Buffer.from(await res.arrayBuffer());
+        // A login / error page returned with HTTP 200 is not the document: keep the link only.
+        if (bytes && /^\s*<(!doctype|html)/i.test(bytes.subarray(0, 64).toString('utf8'))) bytes = undefined;
       } catch {
         bytes = undefined;
       }
