@@ -2,7 +2,7 @@
 body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #222; background: #eef1f6; }
 a { color: #1a4f9c; }
 header.top { background: #fff; display: flex; align-items: center; height: 58px; padding: 0 16px; gap: 40px; }
-.logo { font-family: Georgia, 'Times New Roman', serif; font-size: 10px; line-height: 11px; letter-spacing: .3px; color: #111; display: flex; align-items: center; gap: 6px; }
+.logo { display: flex; align-items: center; text-decoration: none; }
 .logo .mark { width: 22px; height: 18px; background: #111; clip-path: polygon(0 0, 100% 0, 100% 30%, 40% 30%, 40% 45%, 85% 45%, 85% 70%, 40% 70%, 40% 100%, 0 100%); }
 .app-pill { background: #e4e9f1; padding: 8px 16px; border-radius: 3px; font-size: 15px; }
 nav.main { display: flex; justify-content: flex-end; background: #fff; border-top: 1px solid #ddd; padding: 0 16px; }

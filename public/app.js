@@ -24,7 +24,7 @@ function renderChrome(active, crumbs) {
   const claim = new URLSearchParams(location.search).get('claim') || localStorage.getItem('fbfs.lastClaim') || '';
   document.getElementById('chrome').innerHTML = `
     <header class="top">
-      <div class="logo"><span class="mark"></span><span>FARM BUREAU<br/>FINANCIAL SERVICES</span></div>
+      <a class="logo" href="/index.html" title="Bumblebee - Solvrays Demo Platform"><img src="/bumblebee-logo.png" alt="Bumblebee - Solvrays Demo Platform" style="height:44px;display:block"></a>
       <div class="app-pill">Claims</div>
       <button class="btn secondary" type="button" id="demoResetBtn" style="margin-left:auto" title="Restore the seeded claims and clear all file notes, tasks and notifications">&#8635; Reset Demo</button>
     </header>
